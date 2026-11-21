@@ -31,6 +31,14 @@ python -m neurolex.check
 
 Le premier téléchargement crée `corpus.lock.json` (empreinte SHA-256 de chaque document). Ce fichier est versionné pour savoir si un éditeur a modifié un document depuis.
 
+### Étape 2 : extraire et nettoyer le texte
+
+```bash
+python -m neurolex.parse
+```
+
+Crée un fichier JSON par document dans `data/clean/` (texte nettoyé et métadonnées), puis vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé.
+
 ## Structure
 
 ```
@@ -38,9 +46,11 @@ neurolex-rag/
 ├── neurolex/           # package Python contenant le code du projet
 │   ├── corpus.py       #   fonctions partagées
 │   ├── download.py     #   téléchargement du corpus
-│   └── check.py        #   contrôle du corpus
+│   ├── check.py        #   contrôle du corpus
+│   └── parse.py        #   extraction et nettoyage du texte
 ├── docs/rapport.md     # rapport de projet
-├── data/raw/           # documents bruts
+├── data/raw/           # documents bruts (non versionnés)
+├── data/clean/         # un JSON par document nettoyé (non versionné)
 ├── sources.csv         # référence du corpus
 ├── corpus.lock.json    # empreintes
 ├── questions.md        # questions de validation
@@ -51,7 +61,7 @@ neurolex-rag/
 ## Avancement
 
 - [x] Étape 1 : cadrage, corpus, téléchargement reproductible
-- [ ] Étape 2 : parsing et prétraitement
+- [x] Étape 2 : parsing et prétraitement
 - [ ] Étape 3 : chunking et embeddings
 - [ ] Étape 4 : base vectorielle et API REST
 - [ ] Étape 5 : recherche sémantique et RAG

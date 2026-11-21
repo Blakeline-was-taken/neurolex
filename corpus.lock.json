@@ -73,25 +73,25 @@
   },
   "sdes_enr_2024_donnees_definitives.html": {
     "octets": 115259,
-    "sha256": "53b1ec82cf1f9daceaba46c7eb3fae549a1bf687a94e3fbbd0aa6ba3c86bbb9c",
+    "sha256": "ddd5dade9f9edd24b3bf79be7a43ee3e34dd3d835aa5aa2864a5ac3d72afdde6",
     "telecharge_le": "2026-11-21",
     "url": "https://www.statistiques.developpement-durable.gouv.fr/le-developpement-des-energies-renouvelables-en-france-en-2024-donnees-definitives"
   },
   "sdes_enr_2025_resultats.html": {
     "octets": 94369,
-    "sha256": "b184bd3ed2a0bc30a3ad5acfd028abb7917509af318abf99d8b3db6b5f774049",
+    "sha256": "c5eb880439a79dae4b98a7f42825cd90cafc458b6169b1c7252c79582b2a4f04",
     "telecharge_le": "2026-11-21",
     "url": "https://www.statistiques.developpement-durable.gouv.fr/chiffres-cles-des-energies-renouvelables-edition-2025"
   },
   "sdes_tableau_de_bord_eolien_t4_2024.html": {
     "octets": 89668,
-    "sha256": "bb351666503a2f0e01fa2acc0ae36c74c16ee29e599df2d174fa750889ef4374",
+    "sha256": "7e35362c80a931fbd75a8cf74fefecc4ef80a8b5313139dc8211d21a800437b1",
     "telecharge_le": "2026-11-21",
     "url": "https://www.statistiques.developpement-durable.gouv.fr/tableau-de-bord-eolien-quatrieme-trimestre-2024-0"
   },
   "sdes_tableau_de_bord_solaire_t4_2024.html": {
     "octets": 90002,
-    "sha256": "933b1194cbe701c2db7b31b1b335dbe62cbc0872ea3bc8bd7ce7274407f6a5b5",
+    "sha256": "ddba441e8d721f042f32ca41e67edb857b25f8c50d861393527c4215b79e543b",
     "telecharge_le": "2026-11-21",
     "url": "https://www.statistiques.developpement-durable.gouv.fr/tableau-de-bord-solaire-photovoltaique-quatrieme-trimestre-2024-0"
   },
@@ -126,8 +126,8 @@
     "url": "https://fr.wikipedia.org/w/index.php?title=G%C3%A9othermie_en_France&action=raw"
   },
   "wikipedia_hydroelectricite_en_france.html": {
-    "octets": 643121,
-    "sha256": "651f9891e5ee5dd38a2efbe673926e49d1b26c80f1d4ef7a2b2d55bc89d9df18",
+    "octets": 643433,
+    "sha256": "947d4542050a4a17bcc792f02dcfe3f8630fcacec166e6ef4bd0da711f0a0da3",
     "telecharge_le": "2026-11-21",
     "url": "https://fr.wikipedia.org/wiki/Hydro%C3%A9lectricit%C3%A9_en_France"
   },

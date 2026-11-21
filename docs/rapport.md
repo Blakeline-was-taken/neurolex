@@ -7,7 +7,7 @@ Ce rapport décrit, étape par étape, ce qui a été construit et pourquoi chaq
 ## Sommaire
 
 1. [Étape 1 : cadrage, corpus et stratégie d'ingestion](#étape-1--cadrage-corpus-et-stratégie-dingestion)
-2. Étape 2 : parsing et prétraitement (à venir)
+2. [Étape 2 : parsing et prétraitement](#étape-2--parsing-et-prétraitement)
 3. Étape 3 : chunking et vectorisation (à venir)
 4. Étape 4 : base vectorielle et API REST (à venir)
 5. Étape 5 : recherche sémantique et RAG (à venir)
@@ -179,9 +179,11 @@ neurolex-rag/
 ├── neurolex/           # package Python contenant le code du projet
 │   ├── corpus.py       #   fonctions partagées
 │   ├── download.py     #   téléchargement du corpus
-│   └── check.py        #   contrôle du corpus
+│   ├── check.py        #   contrôle du corpus
+│   └── parse.py        #   extraction et nettoyage du texte (étape 2)
 ├── docs/rapport.md     # rapport de projet (ce document)
 ├── data/raw/           # documents bruts
+├── data/clean/         # textes nettoyés, un JSON par document (étape 2)
 ├── sources.csv         # référence du corpus
 ├── corpus.lock.json    # empreintes
 ├── questions.md        # questions de validation
@@ -191,7 +193,157 @@ neurolex-rag/
 
 ## Étape 2 : parsing et prétraitement
 
-_À venir._
+### 2.1 Objectif de l'étape
+
+Transformer les 25 documents bruts de `data/raw/` dans 4 formats différents en textes propres et homogènes, prêts à être découpés et vectorisés à l'étape 3.
+
+Commande : `python -m neurolex.parse`. Pour chaque document, le script suit 4 étapes :
+
+1. **Lecture** : On a un lecteur par format (`lire_pdf`, `lire_html`, `lire_docx`, `lire_txt`) qui nous sert à extraire le texte du document.
+2. **Filtrage** : On retire tout ce qui n'est pas du contenu (en-têtes de page, menus, références...).
+3. **Normalisation** : On utilise une fonction `clean()`, commune à tous les formats, qui normalise la sortie pour produire un résultat lisible par le modèle.
+4. **Export** : On sort un fichier JSON par document dans `data/clean/`.
+
+Les fichiers de `data/raw/` ne sont jamais modifiés.
+
+### 2.2 Les PDF
+
+Le sujet propose pdfplumber ou PyPDF comme librairies pour extraire le texte des fichiers pdf. Je les ai comparés sur la page 6 du Panorama de l'électricité renouvelable, qui est mise en page sur deux colonnes.
+
+**pdfplumber** lit la page ligne par ligne, d'un bord à l'autre, et mélange donc les deux colonnes. Ça donne quelque chose comme :
+> "Évolutions de la programmation à mettre en place pour accueillir la production renouvelable, pluriannuelle de l'énergie ainsi que la quote-part associée, qui est payée par l'ensemble"
+
+**pypdf** suit l'ordre dans lequel le texte a été écrit dans le fichier, qui respecte ici les colonnes :
+> "Évolutions de la programmation pluriannuelle de l'énergie Le Gouvernement a ouvert la concertation préalable au public sur la 3e Stratégie nationale bas-carbone [...]"
+
+Pour des raisons évidentes j'ai préféré choisir pypdf. Il laisse quelques défauts d'espacement ("d ’action", "macro -économiques"), mais rien qui ne soit pas facilement corrigeable par expressions régulières.
+
+Pour ce qui est du filtrage propre aux PDF, on commence par retirer les lignes d'En-têtes et de pieds de pages. Ensuite on retire les lignes de numéros de page, et enfin les lignes de sommaire. 
+
+Le texte est gardé page par page dans le JSON (champ `pages`). Ça permettra de citer la page exacte d'un PDF dans les réponses.
+
+### 2.3 Les HTML
+
+Le sujet propose BeautifulSoup ou trafilatura. Trafilatura devine automatiquement le contenu principal d'une page, ce qui est pratique sur des sites inconnus, mais notre corpus ne vient que de 3 sites, dont on connaît la structure.  BeautifulSoup, lui, peut conserver les tableaux, qui contiennent beaucoup de chiffres (production hydraulique par année sur Wikipédia, par exemple). J'ai donc préféré opter pour celle-là.
+
+Pour chaque site, on part du conteneur du contenu principal :
+
+| Site | Conteneur | Bruit retiré à l'intérieur |
+|---|---|---|
+| Wikipédia | `.mw-parser-output` | appels de note `[12]`, liens "modifier", bandeaux, palettes de navigation, sections "Notes et références", "Voir aussi"... |
+| ecologie.gouv.fr | `div.node--view-mode-full` | fil d'Ariane, boutons de partage, fenêtre "Paramètres d'affichage" |
+| SDES | `article.full` | sections "Publications associées", "Mots clés", "Partager cet article" |
+
+L'arbre HTML est ensuite converti en blocs Markdown. (titres `<h2>` marqués `## `, paragraphes `<p>`, éléments de liste `<li>` marqués `- `, tableaux transformés en cellules séparées par ` | `, etc).
+
+### 2.4 Les DOCX
+
+Les paragraphes et les tableaux sont lus dans l'ordre du document. Comme pour HTML, le style Word de chaque paragraphe est transformé en blocs Markdown. ("Heading" devient un titre `## `, "List Paragraph" devient un élément de liste `- `, etc.)
+
+Les lignes sans aucune lettre ni chiffre ("--", "***", utilisées comme séparateurs) sont retirées par `clean()`.
+
+### 2.5 Les TXT
+
+Les 4 fichiers TXT sont du wikitexte brut, il fallait donc retirer la syntaxe wiki sans perdre le contenu, ce qui a prouvé être bien plus difficile que ce que j'avais imaginé. Wikipédia écrit beaucoup de chiffres à l'intérieur de "modèles" `{{...}}` :
+
+| Modèle | Occurrences | Exemple | Résultat |
+|---|---:|---|---|
+| `Unité` | 114 | `{{Unité\|60\|km\|2}}` | 60 km² |
+| `date` | 56 | `{{date\|15 mai 2024}}` | 15 mai 2024 |
+| `nobr` | 33 | `{{nobr\|480 mégawatts}}` | 480 mégawatts |
+| `nombre` | 20 | `{{nombre\|240\|[[watt\|MW]]}}` | 240 MW |
+
+Un nettoyage naïf qui supprime tous les modèles effacerait des centaines de chiffres. C'est pourquoi je n'ai pas utilisé la bibliothèque `mwparserfromhell`. Sa fonction de nettoyage (`strip_code`) supprime les modèles, ce qui aurait posé des problèmes.
+
+Il a fallu écrire un lecteur capable de convertir donc les modèles porteurs de contenu et supprimer les autres (infobox, références, liens vers des sources, bandeaux, etc.). Les modèles et les liens peuvent s'imbriquer, comme dans `{{nombre|240|[[watt|MW]]}}`. Le script traite donc toujours l'élément le plus intérieur d'abord, et recommence jusqu'à ce qu'il n'en reste plus.
+
+Le reste est plus simple :
+- les liens `[[cible|texte]]` deviennent "texte" ;
+- les images, les catégories, les références `<ref>`, les galeries et le gras ou l'italique sont retirés ;
+- les titres `== Titre ==` deviennent `## Titre` ;
+- les sections de fin d'article sont retirées, comme en HTML.
+
+### 2.6 Normalisation commune : `clean()`
+
+Toutes les sorties passent par la même fonction, qui applique ces règles dans l'ordre :
+
+| Règle | Avant | Après |
+|---|---|---|
+| Normalisation Unicode | `Ã©nergie` | `énergie` |
+| Espaces | `15,8 %` | `15,8 %` |
+| Ligatures | `ﬁlière` | `filière` |
+| Apostrophes | `l’éolien` | `l'éolien` |
+| Puces | `` | `- ` |
+| Mot coupé en fin de ligne, suite en minuscule | `re-⏎présentative` | `représentative` |
+| Mot composé coupé, suite en majuscule (on garde le tiret) | `Hauts-de-⏎France` | `Hauts-de-France` |
+| Espaces parasites des PDF | `d ’action`, `7 ,2 %`, `macro -économiques` | `d'action`, `7,2 %`, `macro-économiques` |
+| Espaces multiples | `20   GW` | `20 GW` |
+| Lignes sans lettre ni chiffre | `***`, `--` | (supprimées) |
+| Retours à la ligne au milieu d'une phrase | `L'éolien terrestre devrait⏎suivre la même tendance.` | `L'éolien terrestre devrait suivre la même tendance.` |
+
+Pour la dernière règle, une ligne est rattachée à la précédente sauf si la précédente se termine par une ponctuation de fin de phrase ou si la ligne est un titre, un élément de liste ou une rangée de tableau.
+
+On conserve les sauts de paragraphe et les titres, comme ça l'étape 3 pourra découper le texte en respectant les paragraphes et les sections au lieu de couper au milieu d'une phrase.
+
+*Bug rencontré pendant le développement : les puces Wingdings sont des caractères Unicode "privés", invisibles dans un éditeur. En copiant le code, ils ont été perdus et la table de remplacement contenait une chaîne vide. Or `texte.replace("", "-")` insère un tiret entre **chaque** caractère ("-L-u-s-i-n-e-"). Ces caractères sont désormais écrits avec leur code (`""`).*
+
+### 2.7 Format de sortie
+
+Un fichier JSON par document, qui garde le même nom que le fichier d'origine. J'ai choisi JSON parce qu'il est très utile pour implémenter des métadonnées et que c'est simple à lire avec Python, ce qui devrait m'éviter des migraines aux étapes suivantes.
+
+```json
+{
+  "source": "ppe3_projet_consultation_2025.pdf",
+  "format": "pdf",
+  "titre": "Projet de PPE n°3 soumis à la consultation (mars 2025)",
+  "editeur": "Ministère chargé de l'énergie",
+  "filiere": "politique",
+  "url": "https://...",
+  "licence": "Information publique (CRPA art. L321-1)",
+  "date_acces": "2026-11-21",
+  "date_traitement": "2026-11-21",
+  "nb_caracteres": 574492,
+  "nb_mots": 91540,
+  "texte": "...",
+  "pages": [{"page": 1, "texte": "..."}, ...]
+}
+```
+
+Les métadonnées viennent de `sources.csv`. Le champ `pages` n'existe que pour les PDF. Les pages vides après nettoyage, comme les pages de couverture faites uniquement d'images, n'y figurent pas.
+
+### 2.8 Contrôle qualité
+
+À la fin du traitement, le script affiche le nombre de mots de chaque document et signale ceux qui en ont moins de 200.
+
+Mais surtout, il vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé de son document (dictionnaire `REPONSES`). Si une règle de nettoyage casse "240 MW" ou "15,8 %", par exemple, on le détecte tout de suite sans attendre de s'en rendre compte à l'étape 8.
+
+Résultat : 25 documents traités, 0 erreur, et les 10 réponses sont présentes dans le texte nettoyé de leur document.
+
+Volume après nettoyage (extrait) :
+
+| Document | Format | Mots |
+|---|---|---:|
+| Projet de PPE 3 | PDF (217 pages) | 90 825 |
+| Panorama de la chaleur renouvelable | PDF (71 pages) | 26 641 |
+| Énergie éolienne en France | HTML | 25 647 |
+| Panorama de l'électricité renouvelable | PDF (50 pages) | 12 665 |
+| Géothermie en France | TXT | 6 038 |
+| Biogaz (ministère) | HTML | 4 578 |
+| Données définitives 2024 (SDES) | HTML | 3 482 |
+| Fiche parc RTE | PDF (2 pages) | 699 |
+| Tableau de bord éolien T4 2024 (SDES) | HTML | 624 |
+| Rapport de présentation (seuils OA) | DOCX | 571 |
+
+Le corpus nettoyé compte au total environ 245 000 mots, dont plus d'un tiers pour le seul projet de PPE 3.
+
+### 2.9 Limites
+
+On note quand même quelques limites sur notre façon d'extraire les informations des documents.
+
+- **Infographies** : On perds totalement les infographies. Les seules choses que l'on arrive à extraire sont les chiffres, mais sans leur mise en page ils sont difficiles à rattacher à leur libellé.
+- **Défauts de pypdf non corrigés** : J'ai dit plus tôt que les quelques espaces au milieu des mots seraient simples à corriger, mais il faut faire attention à ne pas casser des nombres légitimes comme "2 577".
+- **Notes de bas de page des PDF** : leur numéro reste parfois collé au mot ("dossier13"). C'est pas très grave mais ça me semble important de le noter.
+- **Tableaux wiki** (`{| ... |}`) : On les retire totalement des fichiers TXT. Mais comme un seul tableau était concerné dans le corpus, je me suis dit que ça ne valait pas la peine de corriger ce défaut.
 
 ## Étape 3 : chunking et vectorisation
 
