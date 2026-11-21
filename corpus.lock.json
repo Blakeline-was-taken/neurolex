@@ -1,0 +1,152 @@
+{
+  "ae_avis_ppe3.pdf": {
+    "octets": 1704848,
+    "sha256": "eaf47f41079b3966814521f443d5678db8319e9dc7f9925bd7f60b744368dfb7",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.igedd.developpement-durable.gouv.fr/IMG/pdf/1_-_ppe_delibere_cle13ef69.pdf"
+  },
+  "dreal_ara_eolien_idees_recues.pdf": {
+    "octets": 971041,
+    "sha256": "102ba87e9276ad172dac22ef00a54f31fa203097b601ddfa1c451ed27c564a56",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.auvergne-rhone-alpes.developpement-durable.gouv.fr/IMG/pdf/202105-fteol2-ideesrecuesvf.pdf"
+  },
+  "ecologie_biogaz.html": {
+    "octets": 111543,
+    "sha256": "6a9a8e45fa025c30d41b4f17dd3accc4a5426687168b533b9a8aca3024662c73",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.ecologie.gouv.fr/politiques-publiques/biogaz"
+  },
+  "ecologie_hydroelectricite.html": {
+    "octets": 139978,
+    "sha256": "221eeaeca181af0c4064ee9f27efb5512a0c1370532ff05fc6272e94e6c73284",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.ecologie.gouv.fr/politiques-publiques/hydroelectricite"
+  },
+  "panorama_electricite_renouvelable_2024.pdf": {
+    "octets": 13418173,
+    "sha256": "3f65f3a68bbd0a31ad2c79c16b20bb54185eb0c6426f38b12738a086524445fd",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.syndicat-energies-renouvelables.fr/wp-content/uploads/2025/06/Pano-2024-VF-HD.pdf"
+  },
+  "ppe3_ce_qui_a_change.pdf": {
+    "octets": 129947,
+    "sha256": "af8eb819ec386b11a5a353cfceeb499666d660ad461b9d293afa2c5453e57b47",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/pdf/06__ce_qui_a_change_dans_la_ppe.pdf"
+  },
+  "ppe3_document_synthetique.pdf": {
+    "octets": 909036,
+    "sha256": "276e8b438be11f6fb763db047061831bbb9027e163a6145d790a1851b069c892",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/pdf/01__document_synthetique_presentation_ppe.pdf"
+  },
+  "ppe3_projet_consultation_2025.pdf": {
+    "octets": 4285750,
+    "sha256": "7962dc3b93f8838fd694c62a694f12bec46221e8c145d1e96cf8e169054e308e",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/pdf/02__projet_de_ppe_3.pdf"
+  },
+  "projet_arrete_etudes_impact_eolien_methanisation.docx": {
+    "octets": 24563,
+    "sha256": "1b4c591879077a5a67dbf431594f53c02391635e01c7d759db8ea7ef1958e530",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/docx/e_projet_am.docx"
+  },
+  "projet_decret_seuils_oa.docx": {
+    "octets": 24693,
+    "sha256": "4fd82644c57dddb8a632e4dec07090ba33233f5c3c5dc44efde86a04e067b78a",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/docx/pjd_-_seuil_oa_abrogation_bg16_vsd3.docx"
+  },
+  "rapport_presentation_decret_seuils_oa.docx": {
+    "octets": 21697,
+    "sha256": "db48e22f2d021c139147585fda89362ccd1f6c13c08d86255469fab302764008",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/docx/presentation_pjd_seuil-v2_clean.docx"
+  },
+  "rte_bilan_electrique_2024_parc_production.pdf": {
+    "octets": 2092389,
+    "sha256": "736cef863946721ab6e58d960a57eb90add6bbeb97e63526fdf6887ba127897c",
+    "telecharge_le": "2026-11-21",
+    "url": "https://assets.rte-france.com/analyse-et-donnees/2025-03/BE2024%20-%20Fiche%20Parc%20de%20Production.pdf"
+  },
+  "sdes_enr_2024_donnees_definitives.html": {
+    "octets": 115259,
+    "sha256": "53b1ec82cf1f9daceaba46c7eb3fae549a1bf687a94e3fbbd0aa6ba3c86bbb9c",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.statistiques.developpement-durable.gouv.fr/le-developpement-des-energies-renouvelables-en-france-en-2024-donnees-definitives"
+  },
+  "sdes_enr_2025_resultats.html": {
+    "octets": 94369,
+    "sha256": "b184bd3ed2a0bc30a3ad5acfd028abb7917509af318abf99d8b3db6b5f774049",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.statistiques.developpement-durable.gouv.fr/chiffres-cles-des-energies-renouvelables-edition-2025"
+  },
+  "sdes_tableau_de_bord_eolien_t4_2024.html": {
+    "octets": 89668,
+    "sha256": "bb351666503a2f0e01fa2acc0ae36c74c16ee29e599df2d174fa750889ef4374",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.statistiques.developpement-durable.gouv.fr/tableau-de-bord-eolien-quatrieme-trimestre-2024-0"
+  },
+  "sdes_tableau_de_bord_solaire_t4_2024.html": {
+    "octets": 90002,
+    "sha256": "933b1194cbe701c2db7b31b1b335dbe62cbc0872ea3bc8bd7ce7274407f6a5b5",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.statistiques.developpement-durable.gouv.fr/tableau-de-bord-solaire-photovoltaique-quatrieme-trimestre-2024-0"
+  },
+  "ser_panorama_chaleur_renouvelable_2025.pdf": {
+    "octets": 4875351,
+    "sha256": "6b31897dfaf137f462fbf2ad4dd382ab334c395422c77d4f073ebdf9128c986f",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.syndicat-energies-renouvelables.fr/wp-content/uploads/2026/10/SER_PANORAMA-CHALEUR-2025-BD-1.pdf"
+  },
+  "vrai_faux_eolien_terrestre.pdf": {
+    "octets": 275443,
+    "sha256": "3dcbe6e1cbaa3a338743a19e6546e9319157315eeadb4e035793fd924feeed22",
+    "telecharge_le": "2026-11-21",
+    "url": "https://www.bretagne.developpement-durable.gouv.fr/IMG/pdf/21088_vraifaux_e_olien_terrestre.pdf"
+  },
+  "wikipedia_energie_eolienne_en_france.html": {
+    "octets": 1056501,
+    "sha256": "e38a765127d9e4d94c867a394f706ec6b419b969e0c18e391ca83ba40364c43d",
+    "telecharge_le": "2026-11-21",
+    "url": "https://fr.wikipedia.org/wiki/%C3%89nergie_%C3%A9olienne_en_France"
+  },
+  "wikipedia_energie_solaire_en_france.html": {
+    "octets": 1030461,
+    "sha256": "7b7a88d909fec6497a5465b4d88e154201e29f4f5895b2c0e7c64addc3d1a418",
+    "telecharge_le": "2026-11-21",
+    "url": "https://fr.wikipedia.org/wiki/%C3%89nergie_solaire_en_France"
+  },
+  "wikipedia_geothermie_en_france.txt": {
+    "octets": 63958,
+    "sha256": "59f27741d0a925d508596615a372de6d9a4a2ef082f5afcb8cecd02eb9834946",
+    "telecharge_le": "2026-11-21",
+    "url": "https://fr.wikipedia.org/w/index.php?title=G%C3%A9othermie_en_France&action=raw"
+  },
+  "wikipedia_hydroelectricite_en_france.html": {
+    "octets": 643121,
+    "sha256": "651f9891e5ee5dd38a2efbe673926e49d1b26c80f1d4ef7a2b2d55bc89d9df18",
+    "telecharge_le": "2026-11-21",
+    "url": "https://fr.wikipedia.org/wiki/Hydro%C3%A9lectricit%C3%A9_en_France"
+  },
+  "wikipedia_parc_eolien_mer_fecamp.txt": {
+    "octets": 14555,
+    "sha256": "612a14cf4f4639261bcf18fc0891087a41017b2870b3bae2f78417520e562883",
+    "telecharge_le": "2026-11-21",
+    "url": "https://fr.wikipedia.org/w/index.php?title=Parc_%C3%A9olien_en_mer_de_F%C3%A9camp&action=raw"
+  },
+  "wikipedia_parc_eolien_mer_saint_nazaire.txt": {
+    "octets": 14731,
+    "sha256": "06b2f704bbabbd76faa354f5060eb837b8797b3c0d2641231fb60a1df640f12f",
+    "telecharge_le": "2026-11-21",
+    "url": "https://fr.wikipedia.org/w/index.php?title=Parc_%C3%A9olien_en_mer_de_Saint-Nazaire&action=raw"
+  },
+  "wikipedia_usine_maremotrice_rance.txt": {
+    "octets": 32712,
+    "sha256": "9e6e4c1529ca91666ceba22977e8436f771f0501923c03f3f7945f2e8d52aa30",
+    "telecharge_le": "2026-11-21",
+    "url": "https://fr.wikipedia.org/w/index.php?title=Usine_mar%C3%A9motrice_de_la_Rance&action=raw"
+  }
+}
