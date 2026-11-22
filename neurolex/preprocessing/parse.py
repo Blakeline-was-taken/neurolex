@@ -1,7 +1,7 @@
 """
 Étape 2 : extraction et nettoyage du texte de tous les documents du corpus.
 
-python -m neurolex.parse
+python -m neurolex.preprocessing.parse
 
 Lit les fichiers contenus dans data/raw/
 
@@ -26,10 +26,12 @@ from datetime import date
 from urllib.parse import urlsplit
 from bs4 import BeautifulSoup, NavigableString
 
-from neurolex.corpus import RAW_DIR, ROOT, count_words, load_questions, load_sources
+from neurolex.common.paths import CLEAN_DIR, RAW_DIR
+from neurolex.common.questions import load_questions
+from neurolex.common.sources import load_sources
+from neurolex.common.text import count_words
 
 
-CLEAN_DIR = ROOT / "data" / "clean"
 # En dessous, l'extraction a probablement raté quelque chose
 MIN_WORDS = 200
 
@@ -442,15 +444,15 @@ def read_txt(path):
 # Caractères à remplacer, avec leur code Unicode
 REPLACEMENTS = {
     # Espaces insécables et fines -> espace normale
-    " ": " ", " ": " ", " ": " ", " ": " ",
+    "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2007": " ",
     # Trait d'union conditionnel et caractères invisibles -> rien
-    "­": "", "​": "", "﻿": "",
+    "\u00ad": "", "\u200b": "", "\ufeff": "",
     # Ligatures -> lettres séparées
-    "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl",
+    "\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
     # Apostrophes typographiques -> apostrophe simple
-    "’": "'", "‘": "'", "ʼ": "'",
+    "\u2019": "'", "\u2018": "'", "\u02bc": "'",
     # Puces, dont celles des polices Wingdings/Symbol
-    "•": "-", "▪": "-", "►": "-", "": "-", "": "-", "": "-", "": "-", "": "-",
+    "\u2022": "-", "\u25aa": "-", "\u25ba": "-", "\uf0a7": "-", "\uf0b7": "-", "\uf0d8": "-", "\uf076": "-", "\uf0fc": "-",
 }
 # Ponctuations qui terminent une phrase
 SENTENCE_END = (".", "!", "?", ":", "»", ";")

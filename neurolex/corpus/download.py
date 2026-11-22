@@ -1,7 +1,7 @@
 """
 Étape 1 : téléchargement du corpus décrit dans sources.csv vers data/raw/.
 
-python -m neurolex.download
+python -m neurolex.corpus.download
 
 Les documents ne sont pas versionnés : ce script permet de reconstruire le dossier data/raw/ à l'identique à partir de sources.csv.
 Les empreintes SHA-256 sont notées dans corpus.lock.json (versionné), ce qui permet de savoir si un document a changé chez son éditeur depuis le dernier téléchargement.
@@ -18,19 +18,9 @@ from dataclasses import dataclass
 from datetime import date
 from urllib.parse import quote
 
-from neurolex.corpus import (
-    LOCK_FILE,
-    RAW_DIR,
-    SOURCES_CSV,
-    Source,
-    SourcesError,
-    detect_format,
-    load_sources,
-    read_lock,
-    sha256,
-    sha256_file,
-    write_lock,
-)
+from neurolex.common.paths import RAW_DIR, SOURCES_CSV
+from neurolex.common.sources import Source, SourcesError, load_sources
+from neurolex.corpus.files import detect_format, read_lock, sha256, sha256_file, write_lock
 
 # truststore fait vérifier les certificats HTTPS par le système d'exploitation au lieu de la liste interne de Python.
 # Le système sait compléter une chaîne de certificats incomplète comme un navigateur. La vérification reste active.

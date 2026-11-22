@@ -9,7 +9,7 @@ Ce rapport décrit, étape par étape, ce qui a été construit et pourquoi chaq
 1. [Étape 1 : cadrage, corpus et stratégie d'ingestion](#étape-1--cadrage-corpus-et-stratégie-dingestion)
 2. [Étape 2 : parsing et prétraitement](#étape-2--parsing-et-prétraitement)
 3. [Étape 3 : chunking et vectorisation](#étape-3--chunking-et-vectorisation)
-4. Étape 4 : base vectorielle et API REST (à venir)
+4. [Étape 4 : base vectorielle et API REST](#étape-4--base-vectorielle-et-api-rest)
 5. Étape 5 : recherche sémantique et RAG (à venir)
 6. Étape 6 : interface web (à venir)
 7. Fonctionnement du système complet (à venir)
@@ -120,9 +120,9 @@ Une ligne par document, avec 8 colonnes :
 | `access_date` | date de vérification du lien |
 | `license` | conditions de réutilisation |
 
-#### Le script `neurolex/download.py`
+#### Le script `neurolex/corpus/download.py`
 
-Commande : `python -m neurolex.download`. Il lit et valide `sources.csv`, télécharge les documents manquants, vérifie le contenu et mets à jour `corpus.lock.json` avec l'empreinte SHA-256, la taille et la date de chaque document.
+Commande : `python -m neurolex.corpus.download`. Il lit et valide `sources.csv`, télécharge les documents manquants, vérifie le contenu et mets à jour `corpus.lock.json` avec l'empreinte SHA-256, la taille et la date de chaque document.
 
 Choix techniques et justifications :
 
@@ -146,9 +146,9 @@ Parce que c'est nettement plus rapide qu'en séquentiel, sans surcharger les ser
 
 Les documents en ligne évoluent souvent. Le but de ce fichier de verrouillage versionné est de garder l'empreinte SHA-256 de chaque document au moment du téléchargement. Ainsi, au téléchargement suivant ou au contrôle, une empreinte différente est signalée, et on sait que les réponses du RAG peuvent changer et pourquoi. C'est le même principe que `package-lock.json` en JavaScript, pour ceux qui connaissent.
 
-### 1.5 Contrôle du corpus : `neurolex/check.py`
+### 1.5 Contrôle du corpus : `neurolex/corpus/check.py`
 
-Commande : `python -m neurolex.check`. Le script vérifie :
+Commande : `python -m neurolex.corpus.check`. Le script vérifie :
 
 | Contrôle | Gravité |
 |---|---|
@@ -176,24 +176,43 @@ Il y a également une question de contrôle hors corpus (Q0) pour vérifier à l
 
 ```
 neurolex-rag/
-├── neurolex/           # package Python contenant le code du projet
-│   ├── corpus.py       #   fonctions partagées
-│   ├── download.py     #   téléchargement du corpus
-│   ├── check.py        #   contrôle du corpus
-│   ├── parse.py        #   extraction et nettoyage du texte (étape 2)
-│   ├── chunk.py        #   découpage et vectorisation (étape 3)
-│   └── compare.py      #   comparaison des tailles et des modèles (étape 3)
-├── docs/rapport.md     # rapport de projet (ce document)
-├── data/raw/           # documents bruts
-├── data/clean/         # textes nettoyés, un JSON par document (étape 2)
-├── data/vectors/       # passages et vecteurs (étape 3)
-├── sources.csv         # référence du corpus
-├── corpus.lock.json    # empreintes
-├── questions.csv       # questions de validation (lues par les scripts)
-├── questions.md        # les mêmes questions, en version lisible
-├── requirements.txt    # librairies requises à l'exécution du code
-└── .gitignore          # permets d'ignorer les pycache et surtout les données téléchargées
+├── neurolex/                # package Python contenant le code du projet
+│   ├── common/              #   partagé par toutes les étapes
+│   │   ├── paths.py         #     chemins de tous les fichiers et dossiers du projet
+│   │   ├── sources.py       #     lecture et validation de sources.csv
+│   │   ├── questions.py     #     lecture de questions.csv
+│   │   └── text.py          #     comptage des mots
+│   ├── corpus/              #   étape 1
+│   │   ├── files.py         #     format réel d'un fichier, empreintes, corpus.lock.json
+│   │   ├── download.py      #     téléchargement
+│   │   └── check.py         #     contrôle
+│   ├── preprocessing/       #   étape 2
+│   │   └── parse.py         #     extraction et nettoyage du texte
+│   ├── embedding/           #   étape 3
+│   │   ├── chunk.py         #     découpage et vectorisation
+│   │   └── compare.py       #     comparaison des tailles et des modèles
+│   ├── retrieval/           #   étape 4
+│   │   ├── store.py         #     base vectorielle Chroma : indexation, recherche, statistiques
+│   │   ├── index.py         #     indexation en ligne de commande
+│   │   └── evaluate.py      #     les questions de validation posées à la base
+│   └── api/                 #   étapes 4 à 6
+│       └── app.py           #     API REST FastAPI
+├── docs/rapport.md          # rapport de projet (ce document)
+├── data/raw/                # documents bruts (étape 1)
+├── data/clean/              # textes nettoyés, un JSON par document (étape 2)
+├── data/vectors/            # passages et vecteurs (étape 3)
+├── data/chroma/             # base vectorielle (étape 4)
+├── sources.csv              # référence du corpus
+├── corpus.lock.json         # empreintes
+├── questions.csv            # questions de validation (lues par les scripts)
+├── questions.md             # les mêmes questions, en version lisible
+├── requirements.txt         # librairies requises à l'exécution du code
+└── .gitignore               # ignore les pycache et surtout les données (tout le dossier data/)
 ```
+
+Le code est rangé en sous-dossiers, un par étape du pipeline, plus un dossier `common/` pour ce qui sert à plusieurs étapes. Les commandes suivent la même organisation : `python -m neurolex.<dossier>.<module>`, par exemple `python -m neurolex.corpus.download`. Tous les chemins (`data/raw/`, `data/clean/`...) sont définis à un seul endroit, `common/paths.py` : déplacer un dossier ne demande de modifier qu'une ligne.
+
+Cette organisation date de l'étape 4. Jusque-là, les six modules étaient rangés à plat dans `neurolex/`, ce qui devenait difficile à lire à mesure que les étapes s'ajoutaient.
 
 ## Étape 2 : parsing et prétraitement
 
@@ -201,7 +220,7 @@ neurolex-rag/
 
 Transformer les 25 documents bruts de `data/raw/` dans 4 formats différents en textes propres et homogènes, prêts à être découpés et vectorisés à l'étape 3.
 
-Commande : `python -m neurolex.parse`. Pour chaque document, le script suit 4 étapes :
+Commande : `python -m neurolex.preprocessing.parse`. Pour chaque document, le script suit 4 étapes :
 
 1. **Lecture** : On a un lecteur par format (`read_pdf`, `read_html`, `read_docx`, `read_txt`) qui nous sert à extraire le texte du document.
 2. **Filtrage** : On retire tout ce qui n'est pas du contenu (en-têtes de page, menus, références...).
@@ -289,7 +308,7 @@ Pour la dernière règle, une ligne est rattachée à la précédente sauf si la
 
 On conserve les sauts de paragraphe et les titres, comme ça l'étape 3 pourra découper le texte en respectant les paragraphes et les sections au lieu de couper au milieu d'une phrase.
 
-*Bug rencontré pendant le développement : les puces Wingdings sont des caractères Unicode "privés", invisibles dans un éditeur. En copiant le code, ils ont été perdus et la table de remplacement contenait une chaîne vide. Or `texte.replace("", "-")` insère un tiret entre **chaque** caractère ("-L-u-s-i-n-e-"). Ces caractères sont désormais écrits avec leur code (`""`).*
+*Bug rencontré pendant le développement : les puces Wingdings sont des caractères Unicode "privés", invisibles dans un éditeur. En copiant le code, ils ont été perdus et la table de remplacement contenait une chaîne vide. Or `texte.replace("", "-")` insère un tiret entre **chaque** caractère ("-L-u-s-i-n-e-"). Ces caractères sont désormais écrits avec leur code (`"\uf0a7"`) plutôt que tels quels. Le piège s'est d'ailleurs reproduit plus tard : l'outil d'édition utilisé pendant le projet reconvertissait automatiquement ces codes en caractères invisibles. Le code a été vérifié et corrigé lors de la réorganisation de l'étape 4.*
 
 ### 2.7 Format de sortie
 
@@ -356,8 +375,8 @@ On note quand même quelques limites sur notre façon d'extraire les information
 Découper les 25 textes nettoyés en passages de taille contrôlée, puis transformer chaque passage en vecteur avec un modèle d'embedding exécuté en local. C'est ces vecteurs qui vont nous permettre de faire de la recherche sémantique. L'idée ça va être de vectoriser les questions de la même façon, et ensuite de chercher les passages dont le vecteur est le plus proche.
 
 Deux nouvelles commandes :
-- `python -m neurolex.compare` compare plusieurs tailles de passages et plusieurs modèles sur les 10 questions de validation
-- `python -m neurolex.chunk` produit le découpage et les vecteurs définitifs avec la configuration retenue
+- `python -m neurolex.embedding.compare` compare plusieurs tailles de passages et plusieurs modèles sur les 10 questions de validation
+- `python -m neurolex.embedding.chunk` produit le découpage et les vecteurs définitifs avec la configuration retenue
 
 ### 3.2 Découpage des passages
 
@@ -494,7 +513,125 @@ Dans `data/vectors/`, non versionné :
 
 ## Étape 4 : base vectorielle et API REST
 
-_À venir._
+### 4.1 Objectif de l'étape
+
+Donner au projet une mémoire durable. On va ranger les passages et leurs vecteurs dans une base vectorielle locale et persistante, puis exposer l'indexation et la recherche à travers une API REST.
+
+Trois commandes ont été ajoutées cette fois :
+- `python -m neurolex.retrieval.index` range dans la base les passages et les vecteurs produits à l'étape 3
+- `python -m neurolex.retrieval.evaluate` pose les questions de validation à la base
+- `uvicorn neurolex.api.app:app --reload` lance l'API. La page `http://127.0.0.1:8000/docs`, générée par FastAPI, documente chaque route et permet de la tester depuis le navigateur.
+
+C'est également à cette étape qu'une réorganisation du projet a été faite, avec des sous-packages pour chaque étape.
+
+### 4.2 Choix de la base : Chroma
+
+Le sujet propose quatre bases. Comparées pour notre cas :
+
+| Base | Fonctionnement | Pour notre projet |
+|---|---|---|
+| Chroma | bibliothèque embarquée, base enregistrée dans un dossier | un simple `pip install`, stocke ensemble vecteurs, textes et métadonnées, et surtout sait filtrer sur les métadonnées |
+| FAISS | bibliothèque de recherche de vecteurs, très rapide | ne stocke que les vecteurs, les textes et métadonnées seraient à gérer à part, ce qui reviendrait à écrire une seconde base à la main |
+| Qdrant | serveur dédié, à lancer avec Docker | très complet, mais un service de plus à installer et à démarrer, pour 2 757 passages seulement |
+| pgvector | extension de PostgreSQL | demande d'installer et d'administrer un serveur PostgreSQL |
+
+J'ai choisi **Chroma**. Notre volume est petit et le projet doit tourner sur un ordinateur portable sans service à démarrer. En plus de ça, le filtrage sur les métadonnées est utile pour la suite. Près de la moitié des passages viennent de documents de la filière PPE3, et pouvoir restreindre une recherche à une filière ou à un document est le moyen le plus simple de limiter cette domination.
+
+La base est enregistrée dans `data/chroma/`. Comme le reste de `data/`, elle n'est pas versionnée : elle se reconstruit en une commande. Pour retrouver rapidement les vecteurs proches, Chroma utilise un index HNSW, un graphe qui relie chaque vecteur à ses voisins. La recherche est approximative (elle manque parfois un voisin), mais sur moins de 3 000 passages, l'effet est négligeable.
+
+### 4.3 Contenu de la base
+
+Les passages sont rangés dans une collection (l'équivalent d'une table), que l'on nomme assez sobrement `neurolex`. Pour chaque passage :
+
+| Champ | Exemple | Rôle |
+|---|---|---|
+| `id` | `wikipedia_usine_maremotrice_rance.txt-3` | clé primaire (document + numéro du passage) |
+| `embedding` | 384 nombres | vecteur calculé à l'étape 3 |
+| `document` | "L'usine marémotrice de la Rance..." | texte du passage, renvoyé à l'utilisateur |
+| `metadata` | `source`, `title`, `publisher`, `sector`, `format`, `url`, `page`, `section` | métadonnées permettant de citer la source et de filtrer la recherche |
+
+La collection garde elle-même la trace de sa configuration (le modèle d'embedding, la dimension des vecteurs, la taille des passages, le chevauchement et la date d'indexation).
+
+### 4.4 Indexation
+
+L'indexation lit les trois fichiers de `data/vectors/` (`chunks.json`, `vectors.npy`, `config.json`), puis :
+1. Vérifie qu'il y a autant de passages que de vecteurs. Sinon, les deux fichiers ne viennent pas du même découpage, et chaque texte serait rangé avec le vecteur d'un autre.
+2. Supprime la collection existante et en crée une nouvelle. Si on ajoutait les passages à l'ancienne collection, ceux d'une version précédente du corpus resteraient dans la base, à côté des nouveaux (c'est le piège "réindexer après chaque changement" dont parle le sujet)
+3. Ajoute les passages par lots de 1 000, car Chroma refuse les lots trop gros.
+
+L'indexation des 2 757 passages prend quelques secondes : les vecteurs sont déjà calculés, il ne reste qu'à les ranger.
+
+### 4.5 Recherche
+
+Pour une question, la base renvoie les K passages les plus proches, avec leur score et leurs métadonnées. C'est là qu'il faut que je parle de trois points importants de conception :
+
+#### Le même modèle que pour l'indexation, par construction
+
+C'est le premier piège signalé par le sujet. Vectoriser les questions avec un autre modèle que les passages donne des résultats absurdes, car deux modèles ne placent pas les textes dans le même espace. Plutôt que de compter sur la vigilance de l'utilisateur, la recherche lit le nom du modèle dans les métadonnées de la collection, enregistré au moment de l'indexation, et charge celui-là.
+
+#### Filtres facultatifs
+
+On mets en place des filtres optionels sur la filière (`sector`) et sur le document (`source`). Ils seront utilisés à l'étape 5 pour équilibrer les sources.
+
+#### Score calculé directement
+
+Chroma renvoie une "distance" dont la définition dépend d'un réglage de la base (distance cosinus, euclidienne...) et de la version de Chroma. Le score est donc recalculé à partir des vecteurs renvoyés, c'est la similarité cosinus, de -1 à 1.
+
+C'est là que notre astuce de l'étape 3.4 porte ses fruits. En ayant normalisé les vecteurs, ce score est simplement égal au produit scalaire des vecteurs. Plus le score est haut, plus le passage est proche de la question.
+
+### 4.6 API REST
+
+L'API est écrite avec FastAPI et servie par Uvicorn.
+
+| Route | Rôle | Exemple de réponse |
+|---|---|---|
+| `POST /index` | range les passages de `data/vectors/` dans la base. | `{"indexed": 2757, "duration_s": ...}` |
+| `GET /stats` | contenu de la base (nombre de passages, répartition par filière et par document, configuration) | `{"chunk_count": 2757, "model": "intfloat/multilingual-e5-small", ...}` |
+| `POST /search` | les K passages les plus proches d'une question, avec leurs sources | `{"question": "...", "passages": [{"rank": 1, "score": ..., "text": "...", "source": "...", "page": ..., ...}]}` |
+
+Exemple de requête de recherche :
+
+```json
+{"question": "Quelle est la puissance de l'usine marémotrice de la Rance ?", "k": 5, "sector": "hydraulique"}
+```
+
+Explication de certains choix de conception :
+- Le format des requêtes et des réponses est déclaré avec des classes Pydantic (`SearchRequest`, `Passage`...). FastAPI s'en sert pour vérifier chaque requête : une question vide ou un `k` hors de l'intervalle 1 à 50 reçoit une erreur 422 qui explique le problème. Ces classes génèrent aussi la documentation de `/docs`.
+- On signale si on trouve une base vide avec une recherche avant toute indexation, qui renvoie une erreur 409 ("la requête est valide, mais l'état du serveur ne permet pas d'y répondre") avec le message "la base est vide : lancer l'indexation".
+- Le modèle d'embedding est chargé une seule fois, au démarrage du serveur, et non à chaque requête.
+
+### 4.7 Contrôle
+
+`python -m neurolex.retrieval.evaluate` pose les 10 questions de validation à la base et affiche le rang du premier passage pertinent, à côté du rang obtenu à l'étape 3 pour la même configuration (`comparison.json`). Les deux doivent être identiques : la base ne fait que ranger les vecteurs, elle ne doit pas dégrader la recherche.
+
+Résultat :
+
+| Question | Rang (base Chroma) | Rang (étape 3) | Meilleur passage renvoyé | Score |
+|---|---|---|---|---|
+| Q1 | 1 | 1 | sdes_enr_2025_resultats.html | 0,926 |
+| Q2 | 1 | 1 | sdes_enr_2024_donnees_definitives.html | 0,921 |
+| Q3 | 3 | 3 | wikipedia_energie_eolienne_en_france.html | 0,913 |
+| Q4 | 9 | 9 | sdes_tableau_de_bord_eolien_t4_2024.html | 0,877 |
+| Q5 | absent | absent | panorama_electricite_renouvelable_2024.pdf | 0,912 |
+| Q6 | 2 | 2 | ae_avis_ppe3.pdf | 0,915 |
+| Q7 | 1 | 1 | ecologie_biogaz.html | 0,919 |
+| Q8 | 10 | 10 | ppe3_projet_consultation_2025.pdf | 0,863 |
+| Q9 | 1 | 1 | wikipedia_usine_maremotrice_rance.txt | 0,918 |
+| Q10 | 2 | 2 | wikipedia_parc_eolien_mer_saint_nazaire.txt | 0,914 |
+
+Le "rang" est la position du premier passage pertinent parmi les 10 premiers. "absent" signifie qu'aucun des 10 ne l'est. Les rangs sont identiques à ceux de l'étape 3 pour les 10 questions, l'index approximatif de Chroma ne perd donc aucun passage pertinent.
+
+On peut noter quelques remarques, qui serviront à l'étape 5 :
+
+- Le meilleur passage n'est pas toujours le pertinent, mais il vient souvent du bon document. Pour Q5, la recherche renvoie en tête le bon document (`panorama_electricite_renouvelable_2024.pdf`), mais pas le passage qui contient "33,9 %". Pour Q4, le passage en tête vient d'une autre source qui parle du même sujet (le tableau de bord éolien du SDES plutôt que le bilan RTE).
+- Les scores sont très serrés (entre 0,86 et 0,93), y compris quand le passage n'est pas pertinent. Après m'être renseigné, il s'avère que c'est un comportement connu des modèles e5. Un score seul ne permet pas de savoir si la base contient la réponse. Il faudra s'en souvenir pour la question hors corpus Q0.
+- Q8 tombe sur un passage de la PPE alors que la réponse est dans le rapport de présentation du décret. Avec 1 321 passages sur 2 757, la filière "politique" (dont la PPE) occupe beaucoup de place dans les résultats, mais les filtres par filière et par source de `/search` permettent de la contourner.
+
+### 4.8 Limites
+
+- **Une seule collection.** Changer de modèle ou de taille de passage remplace la base précédente : on ne peut pas comparer deux configurations depuis l'API. Ce n'est pas gênant ici, la comparaison est faite à l'étape 3.
+- **Pas de mise à jour partielle.** Ajouter un document demande de relancer tout le pipeline. Avec 25 documents, cela prend quelques minutes, ce qui reste acceptable.
+- **Pas d'authentification.** L'API est prévue pour un usage local (`127.0.0.1`) : elle ne doit pas être exposée sur un réseau.
 
 ## Étape 5 : recherche sémantique et RAG
 

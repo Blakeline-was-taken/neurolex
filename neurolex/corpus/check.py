@@ -1,7 +1,7 @@
 """
 Étape 1 : contrôle du corpus (cohérence de sources.csv et état des fichiers de data/raw/).
 
-python -m neurolex.check
+python -m neurolex.corpus.check
 
 Code de sortie : 0 si tout va bien (des avertissements sont possibles), 1 en cas d'erreur.
 """
@@ -11,17 +11,10 @@ import sys
 from collections import Counter
 from dataclasses import dataclass, field
 
-from neurolex.corpus import (
-    FORMATS,
-    RAW_DIR,
-    SourcesError,
-    count_words,
-    detect_format,
-    load_sources,
-    preview_text,
-    read_lock,
-    sha256_file,
-)
+from neurolex.common.paths import RAW_DIR
+from neurolex.common.sources import FORMATS, SourcesError, load_sources
+from neurolex.common.text import count_words
+from neurolex.corpus.files import detect_format, preview_text, read_lock, sha256_file
 
 
 # Le sujet demande entre 20 et 50 documents
@@ -63,7 +56,7 @@ def check_file(source, lock, report):
 
     # Le fichier doit exister
     if not path.exists():
-        report.errors.append(f"{source.filename} : absent (lancer python -m neurolex.download)")
+        report.errors.append(f"{source.filename} : absent (lancer python -m neurolex.corpus.download)")
         report.rows.append((source.filename, source.format, None, None, "absent"))
         return
 

@@ -1,7 +1,7 @@
 """
 Étape 3 : découpage en passages et vectorisation.
 
-python -m neurolex.chunk
+python -m neurolex.embedding.chunk
 
 Lit les fichiers data/clean/*.json
 
@@ -11,9 +11,9 @@ Lit les fichiers data/clean/*.json
 - data/vectors/config.json   (modèle et réglages utilisés)
 
 Trois temps :
-    1. Découper    : passages d'environ CHUNK_SIZE caractères, coupés entre deux phrases, avec un chevauchement
-    2. Vectoriser  : un modèle d'embedding local transforme chaque passage en vecteur
-    3. Sauvegarder : la ligne i de vectors.npy est le vecteur du passage i de chunks.json
+1. Découper    : passages d'environ CHUNK_SIZE caractères, coupés entre deux phrases, avec un chevauchement
+2. Vectoriser  : un modèle d'embedding local transforme chaque passage en vecteur
+3. Sauvegarder : la ligne i de vectors.npy est le vecteur du passage i de chunks.json
 """
 
 import json
@@ -24,12 +24,10 @@ import numpy as np
 from collections import Counter
 from datetime import date
 
-from neurolex.corpus import ROOT
-from neurolex.parse import CLEAN_DIR
+from neurolex.common.paths import CLEAN_DIR, VECTORS_DIR
 
 
-VECTORS_DIR = ROOT / "data" / "vectors"
-# Configuration retenue après la comparaison (python -m neurolex.compare, voir le rapport)
+# Configuration retenue après la comparaison (python -m neurolex.embedding.compare, voir le rapport)
 CHUNK_SIZE = 800     # taille visée d'un passage, en caractères
 CHUNK_OVERLAP = 150  # nombre de caractères repris de la fin du passage précédent
 MODEL_NAME = "intfloat/multilingual-e5-small"

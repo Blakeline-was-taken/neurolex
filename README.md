@@ -25,8 +25,8 @@ pip install -r requirements.txt
 Les documents ne sont pas dans le dépôt Git. On les télécharge à partir de `sources.csv`. Toutes les commandes se lancent depuis la racine du projet (le dossier qui contient `sources.csv`) :
 
 ```bash
-python -m neurolex.download
-python -m neurolex.check
+python -m neurolex.corpus.download
+python -m neurolex.corpus.check
 ```
 
 Le premier téléchargement crée `corpus.lock.json` (empreinte SHA-256 de chaque document). Ce fichier est versionné pour savoir si un éditeur a modifié un document depuis.
@@ -34,7 +34,7 @@ Le premier téléchargement crée `corpus.lock.json` (empreinte SHA-256 de chaqu
 ### Étape 2 : extraire et nettoyer le texte
 
 ```bash
-python -m neurolex.parse
+python -m neurolex.preprocessing.parse
 ```
 
 Crée un fichier JSON par document dans `data/clean/` (texte nettoyé et métadonnées), puis vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé.
@@ -42,30 +42,47 @@ Crée un fichier JSON par document dans `data/clean/` (texte nettoyé et métado
 ### Étape 3 : découper en passages et vectoriser
 
 ```bash
-python -m neurolex.compare
-python -m neurolex.chunk
+python -m neurolex.embedding.compare
+python -m neurolex.embedding.chunk
 ```
 
-`python -m neurolex.compare` compare les tailles de passages et les modèles sur les 10 questions, ce qui peut être long
-`python -m neurolex.chunk` découpe et vectorise avec la configuration retenue, et écrit `data/vectors/chunks.json` (les passages et leurs métadonnées) et `data/vectors/vectors.npy` (un vecteur par passage, dans le même ordre).
+`python -m neurolex.embedding.compare` compare les tailles de passages et les modèles sur les 10 questions, ce qui peut être long
+`python -m neurolex.embedding.chunk` découpe et vectorise avec la configuration retenue, et écrit `data/vectors/chunks.json` (les passages et leurs métadonnées) et `data/vectors/vectors.npy` (un vecteur par passage, dans le même ordre).
 
 Le premier lancement télécharge les modèles d'embedding depuis Hugging Face (quelques centaines de Mo chacun), puis tout tourne en local.
+
+### Étape 4 : base vectorielle et API REST
+
+```bash
+python -m neurolex.retrieval.index
+python -m neurolex.retrieval.evaluate
+uvicorn neurolex.api.app:app --reload
+```
+
+`python -m neurolex.retrieval.index` range les passages et les vecteurs de `data/vectors/` dans la base Chroma (`data/chroma/`).
+`python -m neurolex.retrieval.evaluate` pose les questions de validation à la base et compare les rangs à ceux de l'étape 3.
+`uvicorn neurolex.api.app:app --reload` lance l'API sur `http://127.0.0.1:8000`. La page `http://127.0.0.1:8000/docs` permet de tester chaque route depuis le navigateur :
+
+- `POST /index` : remplit la base (avec `{"rebuild": true}`, relance d'abord tout le pipeline)
+- `GET /stats` : contenu de la base
+- `POST /search` : passages les plus proches d'une question, par exemple `{"question": "Quelle est la puissance de l'usine de la Rance ?", "k": 5}`
 
 ## Structure
 
 ```
 neurolex-rag/
 ├── neurolex/           # package Python contenant le code du projet
-│   ├── corpus.py       #   fonctions partagées
-│   ├── download.py     #   téléchargement du corpus
-│   ├── check.py        #   contrôle du corpus
-│   ├── parse.py        #   extraction et nettoyage du texte
-│   ├── chunk.py        #   découpage en passages et vectorisation
-│   └── compare.py      #   comparaison des tailles de passages et des modèles
+│   ├── common/         #   partagé : chemins, lecture de sources.csv et de questions.csv
+│   ├── corpus/         #   étape 1 : téléchargement et contrôle du corpus
+│   ├── preprocessing/  #   étape 2 : extraction et nettoyage du texte
+│   ├── embedding/      #   étape 3 : découpage en passages, vectorisation, comparaison
+│   ├── retrieval/      #   étape 4 : base vectorielle Chroma, indexation, évaluation
+│   └── api/            #   étapes 4 à 6 : API REST FastAPI
 ├── docs/rapport.md     # rapport de projet
 ├── data/raw/           # documents bruts (non versionnés)
 ├── data/clean/         # un JSON par document nettoyé (non versionné)
 ├── data/vectors/       # passages, vecteurs et résultats de comparaison (non versionnés)
+├── data/chroma/        # base vectorielle (non versionnée)
 ├── sources.csv         # référence du corpus
 ├── corpus.lock.json    # empreintes
 ├── questions.csv       # questions de validation (lues par les scripts)
@@ -79,7 +96,7 @@ neurolex-rag/
 - [x] Étape 1 : cadrage, corpus, téléchargement reproductible
 - [x] Étape 2 : parsing et prétraitement
 - [x] Étape 3 : chunking et embeddings
-- [ ] Étape 4 : base vectorielle et API REST
+- [x] Étape 4 : base vectorielle et API REST
 - [ ] Étape 5 : recherche sémantique et RAG
 - [ ] Étape 6 : interface web
 - [ ] Étape 7 : dataviz

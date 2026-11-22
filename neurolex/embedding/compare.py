@@ -1,7 +1,7 @@
 """
 Étape 3 : comparaison des tailles de passages et des modèles d'embedding.
 
-python -m neurolex.compare
+python -m neurolex.embedding.compare
 
 Pour chaque configuration (modèle, taille, chevauchement), on découpe le corpus, on le
 vectorise, puis on pose les questions de validation de questions.csv. Pour chaque
@@ -9,17 +9,18 @@ question, on cherche le rang du premier passage "pertinent" : un passage d'un de
 documents sources qui contient l'extrait attendu.
 
 Mesures :
-    Hit@1 : nombre de questions dont le meilleur passage est pertinent
-    Hit@5 : nombre de questions avec un passage pertinent parmi les 5 premiers
-    MRR   : moyenne de 1/rang (1 = toujours premier, 0,5 = toujours deuxième...)
+- Hit@1 : nombre de questions dont le meilleur passage est pertinent
+- Hit@5 : nombre de questions avec un passage pertinent parmi les 5 premiers
+- MRR   : moyenne de 1/rang (1 = toujours premier, 0,5 = toujours deuxième...)
 """
 
 import json
 import time
 import numpy as np
 
-from neurolex.chunk import VECTORS_DIR, build_chunks, count_truncated, embed, load_model, text_to_embed
-from neurolex.corpus import load_questions
+from neurolex.common.paths import VECTORS_DIR
+from neurolex.common.questions import load_questions
+from neurolex.embedding.chunk import build_chunks, count_truncated, embed, load_model, text_to_embed
 
 
 # Modèles comparés (voir le rapport, section 3.4)
