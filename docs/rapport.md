@@ -10,7 +10,7 @@ Ce rapport décrit, étape par étape, ce qui a été construit et pourquoi chaq
 2. [Étape 2 : parsing et prétraitement](#étape-2--parsing-et-prétraitement)
 3. [Étape 3 : chunking et vectorisation](#étape-3--chunking-et-vectorisation)
 4. [Étape 4 : base vectorielle et API REST](#étape-4--base-vectorielle-et-api-rest)
-5. Étape 5 : recherche sémantique et RAG (à venir)
+5. [Étape 5 : recherche sémantique et RAG](#étape-5--recherche-sémantique-et-rag)
 6. Étape 6 : interface web (à venir)
 7. Fonctionnement du système complet (à venir)
 8. Évaluation et limites (à venir)
@@ -195,6 +195,10 @@ neurolex-rag/
 │   │   ├── store.py         #     base vectorielle Chroma : indexation, recherche, statistiques
 │   │   ├── index.py         #     indexation en ligne de commande
 │   │   └── evaluate.py      #     les questions de validation posées à la base
+│   ├── rag/                 #   étape 5
+│   │   ├── llm.py           #     appel du LLM local (Ollama)
+│   │   ├── pipeline.py      #     recherche, prompt, réponse et sources
+│   │   └── evaluate.py      #     évaluation des réponses
 │   └── api/                 #   étapes 4 à 6
 │       └── app.py           #     API REST FastAPI
 ├── docs/rapport.md          # rapport de projet (ce document)
@@ -202,6 +206,7 @@ neurolex-rag/
 ├── data/clean/              # textes nettoyés, un JSON par document (étape 2)
 ├── data/vectors/            # passages et vecteurs (étape 3)
 ├── data/chroma/             # base vectorielle (étape 4)
+├── data/rag/                # réponses de l'évaluation du RAG (étape 5)
 ├── sources.csv              # référence du corpus
 ├── corpus.lock.json         # empreintes
 ├── questions.csv            # questions de validation (lues par les scripts)
@@ -595,7 +600,7 @@ Exemple de requête de recherche :
 {"question": "Quelle est la puissance de l'usine marémotrice de la Rance ?", "k": 5, "sector": "hydraulique"}
 ```
 
-Explication de certains choix de conception :
+Choix de conception :
 - Le format des requêtes et des réponses est déclaré avec des classes Pydantic (`SearchRequest`, `Passage`...). FastAPI s'en sert pour vérifier chaque requête : une question vide ou un `k` hors de l'intervalle 1 à 50 reçoit une erreur 422 qui explique le problème. Ces classes génèrent aussi la documentation de `/docs`.
 - On signale si on trouve une base vide avec une recherche avant toute indexation, qui renvoie une erreur 409 ("la requête est valide, mais l'état du serveur ne permet pas d'y répondre") avec le message "la base est vide : lancer l'indexation".
 - Le modèle d'embedding est chargé une seule fois, au démarrage du serveur, et non à chaque requête.
@@ -627,15 +632,183 @@ On peut noter quelques remarques, qui serviront à l'étape 5 :
 - Les scores sont très serrés (entre 0,86 et 0,93), y compris quand le passage n'est pas pertinent. Après m'être renseigné, il s'avère que c'est un comportement connu des modèles e5. Un score seul ne permet pas de savoir si la base contient la réponse. Il faudra s'en souvenir pour la question hors corpus Q0.
 - Q8 tombe sur un passage de la PPE alors que la réponse est dans le rapport de présentation du décret. Avec 1 321 passages sur 2 757, la filière "politique" (dont la PPE) occupe beaucoup de place dans les résultats, mais les filtres par filière et par source de `/search` permettent de la contourner.
 
-### 4.8 Limites
-
-- **Une seule collection.** Changer de modèle ou de taille de passage remplace la base précédente : on ne peut pas comparer deux configurations depuis l'API. Ce n'est pas gênant ici, la comparaison est faite à l'étape 3.
-- **Pas de mise à jour partielle.** Ajouter un document demande de relancer tout le pipeline. Avec 25 documents, cela prend quelques minutes, ce qui reste acceptable.
-- **Pas d'authentification.** L'API est prévue pour un usage local (`127.0.0.1`) : elle ne doit pas être exposée sur un réseau.
-
 ## Étape 5 : recherche sémantique et RAG
 
-_À venir._
+### 5.1 Objectif de l'étape
+
+L'étape 5 est l'étape la plus importante de ce projet car c'est elle qui implémente le principe du RAG (Retrieval-Augmented Generation) : Le modèle ne puise pas dans ses connaissances, qui peuvent être fausses ou dépassées, mais dans les documents du corpus. Elle s'appuie donc sur le travail de l'étape 4, qui a trouve les passages proches d'une question. Un LLM exécuté en local rédige une réponse à partir de ces passages, et cite les passages qu'il a utilisés. 
+
+Pour une question, le pipeline (`neurolex/rag/pipeline.py`) enchaîne cinq étapes :
+1. **Recherche** des passages les plus proches dans la base (étape 4).
+2. **Sélection** : on écarte les passages dont le score est trop faible.
+3. **Prompt** : les passages sont numérotés et placés dans un prompt avec une consigne stricte.
+4. **Génération** : le LLM local rédige la réponse.
+5. **Sources** : on repère les numéros cités dans la réponse, pour afficher les documents et les pages correspondants.
+
+Le code est rangé dans un nouveau dossier `neurolex/rag/` qui contient :
+- `llm.py` (appel du LLM)
+- `pipeline.py` (les cinq étapes)
+- `evaluate.py` (évaluation)
+
+### 5.2 Le LLM local : Ollama
+
+Le LLM tourne avec **Ollama**, un logiciel libre qui télécharge des modèles ouverts et les exécute sur la machine. Il les expose par une petite API HTTP locale (`http://localhost:11434`). Rien ne sort de l'ordinateur, et une fois le modèle téléchargé, tout fonctionne hors ligne.
+
+On appelle cette API avec `urllib`, comme pour les téléchargements de l'étape 1. Il n'y a qu'une seule requête à envoyer (`POST /api/chat`), et l'écrire nous-mêmes permet de voir exactement ce qui est envoyé au modèle.
+
+Deux réglages sont fixés dans `llm.py` :
+- **Température 0.** La température règle la part d'aléatoire dans le choix des mots. À 0, le modèle prend toujours le mot le plus probable. La même question donne la même réponse, et on évite la "créativité" quand il s'agit de restituer des chiffres.
+- **Contexte de 4 096 tokens.** C'est la quantité de texte que le modèle peut lire en une fois. Si le prompt la dépasse, Ollama le tronque sans prévenir. Avec 5 passages de 800 caractères, le prompt fait environ 1 500 tokens, donc la marge est très large.
+
+Si Ollama n'est pas lancé ou si le modèle demandé n'est pas installé, `llm.py` lève une erreur qui dit quoi faire ("lancer Ollama", "lancer `ollama pull gemma3:4b`"), et l'API la renvoie avec le code 503 (Service Unavailable).
+
+### 5.3 Choix du modèle
+
+Le choix est contraint par ma machine. J'utilise un pc portable avec 16 Go de RAM et une carte graphique RTX 3050 Laptop avec 4 Go de VRAM. Un modèle compressé en 4 bits occupe environ 0,6 Go par milliard de paramètres, plus la mémoire du contexte. Quand il ne tient pas dans la VRAM, Ollama place le reste en RAM et le fait calculer par le processeur, ce qui est plus lent.
+
+Deux modèles ont été retenus pour comparaison :
+
+| Modèle | Éditeur | Paramètres | Taille téléchargée | Intérêt |
+|---|---|---|---|---|
+| `gemma3:4b` | Google | 4 milliards | 3,3 Go | Multilingue, le plus rapide des deux |
+| `ministral-3:8b` | Mistral AI | 8 milliards | 6,0 Go | Entreprise française, a priori meilleur en français, mais plus lent |
+
+Même `gemma3:4b` ne tient pas entièrement dans les 4 Go : `ollama ps` indique une répartition de 54 % sur le processeur et 46 % sur la carte graphique. Malgré tout, il reste le plus performant. Sur nos questions, il répond au moins aussi bien que `ministral-3:8b`, respecte mieux les consignes de forme, et il est deux fois et demie plus rapide (section 5.8).
+
+### 5.4 Le prompt
+
+Le prompt est en deux parties. Les consignes (message system, `SYSTEM_PROMPT` dans `pipeline.py`) sont :
+
+```
+Tu es un assistant qui répond à des questions sur les énergies renouvelables en France, à partir d'extraits de documents.
+
+Règles à respecter :
+1. Réponds uniquement à partir des passages du contexte. N'utilise jamais tes propres connaissances.
+2. Si les passages ne permettent pas de répondre à la question, réponds seulement : "Je ne sais pas d'après les documents."
+3. Après chaque information, cite entre crochets le numéro du passage d'où elle vient, par exemple [2].
+4. Reprends les chiffres et les unités exactement comme ils sont écrits dans les passages.
+5. Réponds en français, en quelques phrases au plus.
+```
+
+Le message de l'utilisateur contient les passages numérotés, puis la question :
+
+```
+Contexte :
+
+[1] Usine marémotrice de la Rance (wikitexte) (Wikipédia)
+L'usine marémotrice de la Rance est ...
+
+[2] Panorama de l'électricité renouvelable 2024 (SER, RTE, Enedis, Agence ORE), page 45
+...
+
+Question : Quelle est la puissance installée de l'usine marémotrice de la Rance ?
+```
+
+Choix de conception :
+- **Les règles sont numérotées et courtes.** Les petits modèles suivent mieux une liste de consignes simples qu'un paragraphe.
+- **La phrase de refus est imposée mot pour mot.** On peut ainsi détecter un refus automatiquement (`is_refusal()`), ce qui sert à l'évaluation et servira à l'interface.
+- **Chaque passage a un en-tête** avec le titre du document, l'éditeur, la page (pour les PDF) et la section. Le modèle sait d'où vient chaque information, et il peut distinguer un chiffre de RTE d'un chiffre de Wikipédia.
+- **La règle 4 sur les chiffres** répond à un risque propre à notre corpus. Les réponses sont presque toujours des valeurs chiffrées, et un modèle a tendance à les arrondir ou à changer d'unité.
+
+### 5.5 Sélection des passages
+
+Trois réglages décident des passages donnés au LLM (en tête de `pipeline.py`) :
+
+- **`K = 5` passages.** Trop peu, et le passage utile risque de manquer. Trop, et le modèle se perd et répond plus lentement. À l'étape 3, 7 questions sur 10 avaient un passage pertinent dans les 5 premiers.
+- **Un seuil de score `MIN_SCORE = 0.80`.** Si aucun ne l'atteint, le système répond "je ne sais pas" sans appeler le LLM. Avec le modèle e5, tous les scores sont élevés, même pour des passages hors sujet. Le seuil n'écarte donc que les passages vraiment éloignés, ce qui devrait permettre au prompt de gérer la question hors corpus Q0.
+- **Une limite de passages par document (`MAX_PER_SOURCE`).** Les documents de la PPE représentent 46 % des passages et risquent d'occuper tout le contexte. Avec une limite de 2, par exemple, on garde au plus 2 passages d'un même document et on va chercher les suivants plus loin dans les résultats. Elle est désactivée : la mesure ci-dessous montre qu'elle ne change rien sur nos questions.
+
+La première partie de `python -m neurolex.rag.evaluate` compare ces réglages sans appeler le LLM. Pour chaque réglage, elle compte les questions dont le contexte contient un passage pertinent. Sans lui, le LLM ne peut pas trouver la réponse. Elle affiche aussi le score du meilleur passage de chaque question, y compris Q0, pour régler le seuil.
+
+Résultat :
+
+**Score du meilleur passage.**
+La question hors corpus Q0 obtient 0,877, autant que Q4 (0,877) et plus que Q8 (0,863). Les autres questions vont de 0,912 à 0,926. Aucun seuil ne peut donc écarter Q0 sans écarter aussi Q8. `MIN_SCORE = 0.80` est conservé comme simple garde-fou contre une question sans aucun rapport avec le corpus, mais c'est bien la consigne du prompt qui doit gérer Q0.
+
+**Contexte utile selon les réglages :**
+| Passages | Limite par document | Contexte utile | Questions manquées |
+|---|---|---|---|
+| 3 | aucune | 7/10 | Q4, Q5, Q8 |
+| 5 | aucune | 7/10 | Q4, Q5, Q8 |
+| 5 | 2 | 7/10 | Q4, Q5, Q8 |
+| 8 | aucune | 7/10 | Q4, Q5, Q8 |
+
+Le réglage ne change rien. Pour Q4, Q5 et Q8, le passage pertinent est trop loin dans les résultats (rang 9, absent et rang 10 à l'étape 4), passer de 5 à 8 passages ne suffit pas à l'atteindre. La limite par document n'aide pas non plus : pour Q4 et Q5, ce n'est pas la PPE qui occupe le contexte, mais d'autres documents de bilan qui parlent du même sujet.
+
+On garde donc 5 passages, sans limite par document. 3 passages suffiraient pour ces questions, mais une réponse s'appuie souvent sur plusieurs passages voisins (Q7 en cite trois), et 8 allongeraient le prompt, donc la réponse, sans rien apporter.
+
+Cette mesure est un peu pessimiste. Pour Q8, le passage n°2 du décret contient la réponse écrite "100 kW" et non "100 kWc", ce n'est pas compté comme pertinent mais les deux modèles y ont trouvé la bonne réponse.
+
+### 5.6 Les sources de la réponse
+
+Le LLM cite les passages par leur numéro, par exemple "240 MW [1]". La fonction `cited_numbers()` retrouve ces numéros dans la réponse. Elle ignore les numéros qui ne correspondent à aucun passage, qu'un modèle peut inventer. La réponse renvoie ensuite deux listes :
+
+- `sources` : les passages cités avec leur fichier, leur page et leur URL. C'est ce que l'interface de l'étape 6 affichera sous la réponse.
+- `passages` : tous les passages donnés au LLM, pour pouvoir vérifier ce qu'il avait sous les yeux.
+
+### 5.7 La route `/chat`
+
+`POST /chat` reçoit une question et, en option, le nombre de passages `k` (de 1 à 10), un filtre sur la filière ou le document, et le modèle à utiliser. Exemple :
+
+```json
+{"question": "Quelle est la puissance installée de l'usine marémotrice de la Rance ?", "k": 5}
+```
+
+Elle renvoie la réponse, le modèle utilisé, un booléen `refused` (le système a-t-il répondu qu'il ne savait pas ?), les sources citées, les passages donnés au LLM, la durée et la vitesse de génération
+
+Les erreurs sont explicites. 409 si la base est vide, 503 si Ollama ne répond pas ou si le modèle n'est pas installé, 422 si la requête est mal formée.
+
+### 5.8 Évaluation
+
+La seconde partie de `python -m neurolex.rag.evaluate` fait répondre chaque modèle aux 11 questions de `questions.csv`, avec les réglages par défaut. Pour chaque réponse, elle vérifie :
+
+- **Si la réponse est bonne** : Elle doit contenir le chiffre attendu, tiré de la colonne `excerpt`, ou être un refus pour Q0.
+- **Si les sources attendues ont bien été utilisées** : un des passages cités doit venir du bon document.
+
+Ces vérifications automatiques sont approximatives, une réponse peut contenir le bon chiffre dans une phrase fausse. Les réponses complètes sont donc affichées et enregistrées dans `data/rag/evaluation.json` pour être relues.
+
+Résultat de la vérification automatique :
+
+| Modèle | Réponses justes | Bonne source citée | Durée moyenne | Vitesse |
+|---|---|---|---|---|
+| `gemma3:4b` | 8/11 | 8/10 | 9,0 s | 16,9 tokens/s |
+| `ministral-3:8b` | 8/11 | 8/10 | 15,4 s | 6,6 tokens/s |
+
+Après relecture des réponses (`data/rag/evaluation.json`) :
+
+| Question | `gemma3:4b` | `ministral-3:8b` |
+|---|---|---|
+| Q0 (hors corpus) | refus correct | refus correct |
+| Q1 | juste (15,8 %) | arrondi à 16 %, malgré la règle 4 |
+| Q2 | juste | juste |
+| Q3 | faux : 24,3 GW au total (c'est la puissance du solaire) | juste (23,5 GW et 1,5 GW) |
+| Q4 | juste mais incomplet : le photovoltaïque, +5 GW, sans les 24,3 et 22,9 GW | faux : l'éolien en mer aurait dépassé l'éolien terrestre |
+| Q5 | faux : deux chiffres voisins (éolien seul, énergie primaire) | faux, mais signale que le chiffre demandé n'est pas donné |
+| Q6 | juste (la réponse commence par une phrase tronquée) | juste |
+| Q7 | juste | juste |
+| Q8 | juste (100 kW) | juste (100 kW) |
+| Q9 | juste | juste |
+| Q10 | juste | juste |
+
+Après relecture, `gemma3:4b` donne 9 réponses justes sur 11 et `ministral-3:8b` 8 sur 11. La vérification automatique s'est trompée une fois, elle compte faux le Q4 de `gemma3:4b`, qui est juste mais ne reprend pas le chiffre attendu.
+
+J'en retiens que :
+
+- Les deux modèles refusent bien la question hors corpus.
+- Les erreurs viennent surtout de la recherche.
+- Plusieurs sources se contredisent légitimement.
+- `ministral-3:8b` suit moins bien les consignes de forme.
+- `gemma3:4b` est deux fois et demie plus rapide.
+
+On retient donc `gemma3:4b` comme modèle par défaut. On aurait pu retoucher le prompt pour que le modèle refuse quand aucun passage ne répond exactement (le cas de Q5), mais on l'aurait ajusté sur les 10 mêmes questions qui servent à l'évaluer, et rien ne garantit que l'effet se généraliserait. On s'en tient au prompt de départ.
+
+### 5.9 Limites
+
+- **Le LLM ne voit que 5 passages.** Si le passage utile n'est pas dans les 5 premiers (Q4, Q5 et Q8 à l'étape 3), le modèle ne peut pas répondre correctement. Au mieux il refuse, au pire il répond avec un chiffre voisin.
+- **Pas de mémoire de la conversation.** Chaque question est traitée seule. Une question de suivi comme "et en 2023 ?" n'est pas comprise.
+- **La vérification des citations est partielle.** On vérifie qu'un passage cité vient du bon document, pas que l'information citée s'y trouve réellement.
+- **Temps de réponse.** Sur cette machine, une partie du modèle tourne sur le processeur, et une réponse prend plusieurs secondes. Le premier appel est plus long, car Ollama doit d'abord charger le modèle en mémoire.
+- **Quand la réponse n'est pas dans le contexte, le modèle ne refuse pas toujours.** Il répond alors avec un chiffre voisin, présenté comme la réponse (Q5).
 
 ## Étape 6 : interface web
 

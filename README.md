@@ -67,6 +67,28 @@ uvicorn neurolex.api.app:app --reload
 - `GET /stats` : contenu de la base
 - `POST /search` : passages les plus proches d'une question, par exemple `{"question": "Quelle est la puissance de l'usine de la Rance ?", "k": 5}`
 
+### Étape 5 : recherche sémantique et RAG
+
+Le LLM tourne en local avec [Ollama](https://ollama.com/download). Une fois Ollama installé, télécharger les modèles (une seule fois) :
+
+```bash
+ollama pull gemma3:4b
+ollama pull ministral-3:8b
+```
+
+Puis, Ollama lancé (il tourne en arrière-plan après l'installation) :
+
+```bash
+python -m neurolex.rag.evaluate
+uvicorn neurolex.api.app:app --reload
+```
+
+`python -m neurolex.rag.evaluate` compare les réglages du contexte, puis fait répondre chaque modèle aux questions de validation, ce qui peut prendre plusieurs minutes. Les réponses sont enregistrées dans `data/rag/evaluation.json`.
+
+La route `POST /chat` de l'API répond à une question en citant ses sources, par exemple `{"question": "Quelle est la puissance installée de l'usine marémotrice de la Rance ?"}`.
+
+Le modèle par défaut est `gemma3:4b`, un autre peut être choisi avec `"model": "ministral-3:8b"`.
+
 ## Structure
 
 ```
@@ -77,12 +99,14 @@ neurolex-rag/
 │   ├── preprocessing/  #   étape 2 : extraction et nettoyage du texte
 │   ├── embedding/      #   étape 3 : découpage en passages, vectorisation, comparaison
 │   ├── retrieval/      #   étape 4 : base vectorielle Chroma, indexation, évaluation
+│   ├── rag/            #   étape 5 : LLM local, pipeline RAG, évaluation des réponses
 │   └── api/            #   étapes 4 à 6 : API REST FastAPI
 ├── docs/rapport.md     # rapport de projet
 ├── data/raw/           # documents bruts (non versionnés)
 ├── data/clean/         # un JSON par document nettoyé (non versionné)
 ├── data/vectors/       # passages, vecteurs et résultats de comparaison (non versionnés)
 ├── data/chroma/        # base vectorielle (non versionnée)
+├── data/rag/           # réponses de l'évaluation du RAG (non versionnées)
 ├── sources.csv         # référence du corpus
 ├── corpus.lock.json    # empreintes
 ├── questions.csv       # questions de validation (lues par les scripts)

@@ -1,5 +1,5 @@
 """
-API REST de NeuroLex (étape 4).
+API REST de NeuroLex (étapes 4 et 5).
 
 uvicorn neurolex.api.app:app --reload
 
@@ -9,6 +9,7 @@ Routes :
 - POST /index  : range les passages de data/vectors/ dans la base (avec "rebuild": true, relance d'abord tout le pipeline)
 - GET  /stats  : contenu de la base (nombre de passages, répartition, modèle)
 - POST /search : passages les plus proches d'une question, avec leurs sources
+- POST /chat   : réponse rédigée par le LLM local à partir des passages, avec les sources citées (étape 5)
 """
 
 import time
@@ -16,6 +17,8 @@ import time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from neurolex.rag import llm
+from neurolex.rag.pipeline import answer_question
 from neurolex.retrieval.store import StoreNotIndexedError, VectorStore
 
 
@@ -82,6 +85,29 @@ class SearchResponse(BaseModel):
     passages: list[Passage]
 
 
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, description="La question, en langage naturel")
+    k: int = Field(5, ge=1, le=10, description="Nombre de passages donnés au LLM")
+    sector: str | None = Field(None, description="Restreindre à une filière (eolien, solaire, politique...)")
+    source: str | None = Field(None, description="Restreindre à un document (nom de fichier de sources.csv)")
+    model: str = Field(llm.DEFAULT_MODEL, description="Modèle Ollama qui rédige la réponse")
+
+
+class ChatPassage(Passage):
+    number: int = Field(description="Numéro du passage dans le prompt, c'est lui que la réponse cite entre crochets")
+
+
+class ChatResponse(BaseModel):
+    question: str
+    answer: str
+    model: str
+    refused: bool = Field(description="Vrai si le système a répondu qu'il ne savait pas")
+    sources: list[ChatPassage] = Field(description="Passages cités dans la réponse")
+    passages: list[ChatPassage] = Field(description="Tous les passages donnés au LLM")
+    duration_s: float = Field(description="Durée totale, en secondes")
+    tokens_per_s: float | None = Field(None, description="Vitesse de génération du LLM")
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -106,7 +132,7 @@ def index(request: IndexRequest | None = None):
 
 @app.get("/stats")
 def stats():
-    """Contenu de la base : nombre de passages, répartition par filière et par document, configuration utilisée."""
+    """Contenu de la base (nombre de passages, répartition par filière et par document, configuration utilisée)."""
     try:
         return store.stats()
     except StoreNotIndexedError as error:
@@ -123,3 +149,24 @@ def search(request: SearchRequest):
         raise HTTPException(status_code=409, detail=str(error))
 
     return SearchResponse(question=request.question, passages=passages)
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat(request: ChatRequest):
+    """Répond à la question à partir des passages les plus proches, en citant ses sources."""
+    try:
+        result = answer_question(
+            store,
+            request.question,
+            k=request.k,
+            sector=request.sector,
+            source=request.source,
+            model=request.model,
+        )
+    except StoreNotIndexedError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+    except llm.LLMError as error:
+        # 503 Service Unavailable, le service dont dépend la route (Ollama) n'est pas disponible
+        raise HTTPException(status_code=503, detail=str(error))
+
+    return ChatResponse(**result)

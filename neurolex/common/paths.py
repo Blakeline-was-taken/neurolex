@@ -22,6 +22,7 @@ DATA_DIR = ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"                # étape 1 : documents téléchargés
 CLEAN_DIR = DATA_DIR / "clean"            # étape 2 : textes nettoyés
 VECTORS_DIR = DATA_DIR / "vectors"        # étape 3 : passages et vecteurs
+RAG_DIR = DATA_DIR / "rag"                # étape 5 : évaluation des réponses
 
 
 def choose_chroma_dir():
