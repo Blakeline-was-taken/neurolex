@@ -1,172 +1,215 @@
-import argparse
+"""
+Étape 1 : contrôle du corpus (cohérence de sources.csv et état des fichiers de data/raw/).
+
+python -m neurolex.check
+
+Code de sortie : 0 si tout va bien (des avertissements sont possibles), 1 en cas d'erreur.
+"""
+
 import sys
 
 from collections import Counter
 from dataclasses import dataclass, field
-from pathlib import Path
+
 from neurolex.corpus import (
     FORMATS,
-    LOCK_FILE,
     RAW_DIR,
-    SOURCES_CSV,
-    Source,
     SourcesError,
-    charger_sources,
-    compter_mots,
-    detecter_format,
-    lire_lock,
-    sha256_fichier,
-    texte_apercu,
+    count_words,
+    detect_format,
+    load_sources,
+    preview_text,
+    read_lock,
+    sha256_file,
 )
 
-NB_MIN, NB_MAX = 20, 50
-MOTS_MIN = 200  # en dessous, on suppose un PDF scanné, une page générée en JavaScript ou une page vide
+
+# Le sujet demande entre 20 et 50 documents
+MIN_DOCUMENTS = 20
+MAX_DOCUMENTS = 50
+# En dessous, on suppose un PDF scanné, une page générée en JavaScript ou une page vide
+MIN_WORDS = 200
 
 
 @dataclass
-class Rapport:
-    erreurs: list = field(default_factory=list)
-    avertissements: list = field(default_factory=list)
-    lignes: list = field(default_factory=list)  # (fichier, format, Ko, mots, etat)
+class Report:
+    """Résultat du contrôle : erreurs, avertissements et une ligne par fichier."""
+
+    errors: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
+    rows: list = field(default_factory=list)  # (fichier, format, Ko, mots, état)
 
     @property
     def ok(self):
-        return not self.erreurs
+        return not self.errors
 
 
-def controler_composition(sources: list[Source], rapport: Rapport) -> None:
-    """20 à 50 documents, formats variés"""
-    n = len(sources)
-    if not NB_MIN <= n <= NB_MAX:
-        rapport.erreurs.append(f"{n} documents : le sujet en demande entre {NB_MIN} et {NB_MAX}")
-    manquants = set(FORMATS) - {s.format for s in sources}
-    if manquants:
-        rapport.avertissements.append(f"formats absents du corpus : {', '.join(sorted(manquants))}")
+def check_composition(sources, report):
+    """Vérifie les règles du sujet : 20 à 50 documents, formats variés."""
+    count = len(sources)
+    if not MIN_DOCUMENTS <= count <= MAX_DOCUMENTS:
+        report.errors.append(f"{count} documents : le sujet en demande entre {MIN_DOCUMENTS} et {MAX_DOCUMENTS}")
+
+    # Formats attendus mais absents du corpus
+    present_formats = {source.format for source in sources}
+    missing_formats = set(FORMATS) - present_formats
+    if missing_formats:
+        report.warnings.append(f"formats absents du corpus : {', '.join(sorted(missing_formats))}")
 
 
-def controler_fichier(source, dossier, lock, rapport):
-    """Vérifie que le fichier est conforme."""
-    chemin = dossier / source.fichier
-    
-    # Si le fichier n'existe pas
-    if not chemin.exists():
-        rapport.erreurs.append(f"{source.fichier} : absent (lancer python -m neurolex.download)")
-        rapport.lignes.append((source.fichier, source.format, None, None, "absent"))
-        return
-    
-    taille = chemin.stat().st_size
+def check_file(source, lock, report):
+    """Vérifie qu'un fichier de data/raw/ existe, a le bon format et contient du texte."""
+    path = RAW_DIR / source.filename
 
-    # Si la taille du fichier est nulle
-    if taille == 0:
-        rapport.erreurs.append(f"{source.fichier} : fichier vide")
-        rapport.lignes.append((source.fichier, source.format, 0, 0, "vide"))
+    # Le fichier doit exister
+    if not path.exists():
+        report.errors.append(f"{source.filename} : absent (lancer python -m neurolex.download)")
+        report.rows.append((source.filename, source.format, None, None, "absent"))
         return
 
-    # Fichier entier : un .docx est une archive zip dont l'index est à la fin
-    format_reel = detecter_format(chemin.read_bytes())
-    if format_reel != source.format:
-        rapport.erreurs.append(f"{source.fichier} : contenu de type \"{format_reel}\", attendu \"{source.format}\"")
-        rapport.lignes.append((source.fichier, source.format, taille // 1024, None, "mauvais format"))
+    # Le fichier ne doit pas être vide
+    size = path.stat().st_size
+    if size == 0:
+        report.errors.append(f"{source.filename} : fichier vide")
+        report.rows.append((source.filename, source.format, 0, 0, "vide"))
         return
 
-    etat = "ok"
+    # Son contenu doit correspondre au format déclaré
+    real_format = detect_format(path.read_bytes())
+    if real_format != source.format:
+        report.errors.append(f"{source.filename} : contenu de type \"{real_format}\", attendu \"{source.format}\"")
+        report.rows.append((source.filename, source.format, size // 1024, None, "mauvais format"))
+        return
+
+    # Extraction rapide du texte. Un fichier corrompu ne doit pas arrêter le contrôle des autres.
     try:
-        texte = texte_apercu(chemin, source.format)
-    except Exception as e:  # un fichier corrompu ne doit pas arrêter le contrôle des autres
-        rapport.erreurs.append(f"{source.fichier} : illisible ({type(e).__name__}: {e})")
-        rapport.lignes.append((source.fichier, source.format, taille // 1024, None, "illisible"))
+        text = preview_text(path, source.format)
+    except Exception as error:
+        report.errors.append(f"{source.filename} : illisible ({type(error).__name__}: {error})")
+        report.rows.append((source.filename, source.format, size // 1024, None, "illisible"))
         return
 
-    # Si le texte n'a pas pu être lu
-    if texte is None:
-        mots = None
-        etat = "non vérifié"
-        rapport.avertissements.append(f"{source.fichier} : texte non vérifié (installer pypdf : pip install -r requirements.txt)")
+    # Quantité de texte extraite : trop peu de mots signale un problème
+    status = "ok"
+    if text is None:
+        # Format non lisible ici (pypdf absent)
+        words = None
+        status = "non vérifié"
+        report.warnings.append(f"{source.filename} : texte non vérifié (installer pypdf : pip install -r requirements.txt)")
     else:
-        mots = compter_mots(texte)
-        # Si le nombre de mots est faible
-        if mots < MOTS_MIN:
-            etat = "peu de texte"
-            cause = {
-                "pdf": "possible PDF scanné.",
-                "html": "possible page générée en JavaScript ou page d'erreur.",
-            }.get(source.format, "document presque vide ?")
-            rapport.avertissements.append(f"{source.fichier} : seulement {mots} mots extraits ({cause})")
+        words = count_words(text)
+        if words < MIN_WORDS:
+            status = "peu de texte"
+            if source.format == "pdf":
+                cause = "possible PDF scanné."
+            elif source.format == "html":
+                cause = "possible page générée en JavaScript ou page d'erreur."
+            else:
+                cause = "document presque vide ?"
+            report.warnings.append(f"{source.filename} : seulement {words} mots extraits ({cause})")
 
-    # Si l'empreinte du fichier a changé de celle inscrite dans le lock
-    attendu = lock.get(source.fichier, {}).get("sha256")
-    if attendu and sha256_fichier(chemin) != attendu:
-        etat = "modifié"
-        rapport.avertissements.append(f"{source.fichier} : empreinte différente de corpus.lock.json (document mis à jour ?)")
-    
-    rapport.lignes.append((source.fichier, source.format, taille // 1024, mots, etat))
+    # On regarde si l'empreinte ne corresponds plus à celle inscrite dans le lock
+    expected_checksum = lock.get(source.filename, {}).get("sha256")
+    if expected_checksum and sha256_file(path) != expected_checksum:
+        status = "modifié"
+        report.warnings.append(f"{source.filename} : empreinte différente de corpus.lock.json (document mis à jour ?)")
+
+    report.rows.append((source.filename, source.format, size // 1024, words, status))
 
 
-def controler_orphelins(sources, dossier, rapport):
-    """Permets de vérifier que chaque fichier est bien présent à la fois dans sources et dans data/raw."""
-    connus = {s.fichier for s in sources}
-    if not dossier.exists():
+def check_orphans(sources, report):
+    """Signale les fichiers de data/raw/ qui ne sont pas dans sources.csv."""
+    if not RAW_DIR.exists():
         return
-    for chemin in sorted(dossier.iterdir()):
-        if chemin.name.startswith(".") or chemin.name in connus:
+
+    known_filenames = {source.filename for source in sources}
+    for path in sorted(RAW_DIR.iterdir()):
+        # Fichiers cachés (.gitkeep) et fichiers attendus : rien à signaler
+        if path.name.startswith(".") or path.name in known_filenames:
             continue
-        if chemin.name.endswith(".part"):
-            rapport.avertissements.append(f"{chemin.name} : téléchargement interrompu, à supprimer")
+        if path.name.endswith(".part"):
+            report.warnings.append(f"{path.name} : téléchargement interrompu, à supprimer")
         else:
-            rapport.avertissements.append(f"{chemin.name} : présent dans data/raw mais pas dans sources.csv")
+            report.warnings.append(f"{path.name} : présent dans data/raw mais pas dans sources.csv")
 
 
-def controler(sources_csv = SOURCES_CSV, dossier = RAW_DIR, lock_path = LOCK_FILE):
-    rapport = Rapport()
-    try:
-        sources = charger_sources(sources_csv)
-    except SourcesError as e:
-        rapport.erreurs += e.erreurs
-        return rapport, []
+def run_checks():
+    """Lance tous les contrôles et renvoie le rapport et la liste des sources."""
+    report = Report()
     
-    controler_composition(sources, rapport)
-    for s in sources:
-        controler_fichier(s, dossier, lire_lock(lock_path), rapport)
-    controler_orphelins(sources, dossier, rapport)
-    
-    return rapport, sources
+    try: # Si sources.csv est invalide, inutile d'aller plus loin
+        sources = load_sources()
+    except SourcesError as error:
+        report.errors += error.errors
+        return report, []
+
+    lock = read_lock()
+    check_composition(sources, report)
+    for source in sources:
+        check_file(source, lock, report)
+    check_orphans(sources, report)
+
+    return report, sources
 
 
-def afficher(rapport: Rapport, sources: list[Source]) -> None:
-    if rapport.lignes:
+def print_report(report, sources):
+    """Affiche le tableau des fichiers, les statistiques, puis les avertissements et erreurs."""
+
+    # Tableau : une ligne par fichier
+    if report.rows:
         print(f"{'fichier':<55}{'format':<7}{'Ko':>8}{'mots':>9}  état")
         print("-" * 90)
-        for fichier, fmt, ko, mots, etat in rapport.lignes:
-            ko_txt = "" if ko is None else str(ko)
-            mots_txt = "" if mots is None else str(mots)
-            print(f"{fichier:<55}{fmt:<7}{ko_txt:>8}{mots_txt:>9}  {etat}")
+        for filename, file_format, size_kb, words, status in report.rows:
+            size_text = "" if size_kb is None else str(size_kb)
+            words_text = "" if words is None else str(words)
+            print(f"{filename:<55}{file_format:<7}{size_text:>8}{words_text:>9}  {status}")
         print()
 
+    # Statistiques : répartition par format et par filière
     if sources:
-        formats = Counter(s.format for s in sources)
-        filieres = Counter(s.filiere for s in sources)
+        formats = Counter(source.format for source in sources)
+        sectors = Counter(source.sector for source in sources)
+
+        format_parts = []
+        for name, count in sorted(formats.items()):
+            format_parts.append(f"{name} {count}")
+        sector_parts = []
+        for name, count in sectors.most_common():
+            sector_parts.append(f"{name} {count}")
+
         print(f"{len(sources)} documents")
-        print("  par format  : " + ", ".join(f"{k} {v}" for k, v in sorted(formats.items())))
-        print("  par filière : " + ", ".join(f"{k} {v}" for k, v in filieres.most_common()))
-        
-        total_mots = sum(m for _, _, _, m, _ in rapport.lignes if m)
-        if total_mots:
-            nombre = f"{total_mots:,}".replace(",", " ")
-            print(f"  mots extraits (aperçu, 5 premières pages des PDF) : {nombre}")
+        print("  par format  : " + ", ".join(format_parts))
+        print("  par filière : " + ", ".join(sector_parts))
+
+        # Total des mots extraits.
+        total_words = 0
+        for row in report.rows:
+            if row[3]:
+                total_words += row[3]
+        # On remplace le séparateur de milliers par un espace.
+        if total_words:
+            formatted = f"{total_words:,}".replace(",", " ")
+            print(f"  mots extraits (aperçu, 5 premières pages des PDF) : {formatted}")
         print()
 
-    for a in rapport.avertissements:
-        print(f"AVERTISSEMENT  {a}")
-    for e in rapport.erreurs:
-        print(f"ERREUR         {e}")
+    # Avertissements et erreurs
+    for warning in report.warnings:
+        print(f"AVERTISSEMENT  {warning}")
+    for error in report.errors:
+        print(f"ERREUR         {error}")
 
-    print("\nCorpus OK." if rapport.ok else f"\n{len(rapport.erreurs)} erreur(s).")
+    if report.ok:
+        print("\nCorpus OK.")
+    else:
+        print(f"\n{len(report.errors)} erreur(s).")
 
 
-def main() -> int:
-    rapport, sources = controler()
-    afficher(rapport, sources)
-    return 0 if rapport.ok else 1
+def main():
+    report, sources = run_checks()
+    print_report(report, sources)
+    if report.ok:
+        return 0
+    return 1
 
 
 if __name__ == "__main__":

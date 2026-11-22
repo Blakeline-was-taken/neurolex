@@ -8,7 +8,7 @@ Ce rapport décrit, étape par étape, ce qui a été construit et pourquoi chaq
 
 1. [Étape 1 : cadrage, corpus et stratégie d'ingestion](#étape-1--cadrage-corpus-et-stratégie-dingestion)
 2. [Étape 2 : parsing et prétraitement](#étape-2--parsing-et-prétraitement)
-3. Étape 3 : chunking et vectorisation (à venir)
+3. [Étape 3 : chunking et vectorisation](#étape-3--chunking-et-vectorisation)
 4. Étape 4 : base vectorielle et API REST (à venir)
 5. Étape 5 : recherche sémantique et RAG (à venir)
 6. Étape 6 : interface web (à venir)
@@ -88,7 +88,7 @@ La PPE 3 a été adoptée par le décret n°2026-76 du 12 février 2026. Le docu
 
 #### Licences
 
-La colonne `licence` a été remplie en lisant les mentions légales de chaque site (lien en pied de page, rubrique "propriété intellectuelle" ou "réutilisation") :
+La colonne `license` a été remplie en lisant les mentions légales de chaque site (lien en pied de page, rubrique "propriété intellectuelle" ou "réutilisation") :
 
 | Valeur | Documents | D'où vient l'information |
 |---|---|---|
@@ -112,13 +112,13 @@ Une ligne par document, avec 8 colonnes :
 
 | Colonne | Rôle |
 |---|---|
-| `fichier` | nom du fichier dans `data/raw/`, et identifiant du document dans tout le pipeline |
+| `filename` | nom du fichier dans `data/raw/`, et identifiant du document dans tout le pipeline |
 | `format` | `pdf`, `html`, `docx` ou `txt` : décide quel lecteur utiliser à l'étape 2 |
-| `filiere` | éolien, solaire, hydraulique... : servira à filtrer les recherches et à la dataviz (étape 7) |
-| `titre`, `editeur` | affichage des sources sous chaque réponse (étape 6) |
+| `sector` | filière : éolien, solaire, hydraulique... : servira à filtrer les recherches et à la dataviz (étape 7) |
+| `title`, `publisher` | titre et éditeur, pour l'affichage des sources sous chaque réponse (étape 6) |
 | `url` | adresse de téléchargement |
-| `date_acces` | date de vérification du lien |
-| `licence` | conditions de réutilisation |
+| `access_date` | date de vérification du lien |
+| `license` | conditions de réutilisation |
 
 #### Le script `neurolex/download.py`
 
@@ -165,7 +165,7 @@ Le seuil de 200 mots nous permets de repérer les PDF scannés et les pages web 
 
 ### 1.6 Questions de validation
 
-Les 10 questions sont dans `questions.md`. Elles ont été écrites selon quatre règles :
+Les 10 questions sont dans `questions.csv`, une par ligne, avec la réponse attendue, l'extrait exact à retrouver dans le texte ("15,8 %") et le ou les documents sources. C'est ce fichier que lisent les scripts. `questions.md` présente les mêmes questions de façon lisible, avec les remarques et les cases de vérification. Elles ont été écrites selon ces règles :
 - Une seule réponse factuelle et vérifiable.
 - Une formulation différente du texte source, pour tester la recherche par le sens et pas par mots-clés exacts
 - Une répartition sur les quatre formats (HTML 4, PDF 3, DOCX 1, TXT 2) et sur plusieurs filières
@@ -180,13 +180,17 @@ neurolex-rag/
 │   ├── corpus.py       #   fonctions partagées
 │   ├── download.py     #   téléchargement du corpus
 │   ├── check.py        #   contrôle du corpus
-│   └── parse.py        #   extraction et nettoyage du texte (étape 2)
+│   ├── parse.py        #   extraction et nettoyage du texte (étape 2)
+│   ├── chunk.py        #   découpage et vectorisation (étape 3)
+│   └── compare.py      #   comparaison des tailles et des modèles (étape 3)
 ├── docs/rapport.md     # rapport de projet (ce document)
 ├── data/raw/           # documents bruts
 ├── data/clean/         # textes nettoyés, un JSON par document (étape 2)
+├── data/vectors/       # passages et vecteurs (étape 3)
 ├── sources.csv         # référence du corpus
 ├── corpus.lock.json    # empreintes
-├── questions.md        # questions de validation
+├── questions.csv       # questions de validation (lues par les scripts)
+├── questions.md        # les mêmes questions, en version lisible
 ├── requirements.txt    # librairies requises à l'exécution du code
 └── .gitignore          # permets d'ignorer les pycache et surtout les données téléchargées
 ```
@@ -199,7 +203,7 @@ Transformer les 25 documents bruts de `data/raw/` dans 4 formats différents en 
 
 Commande : `python -m neurolex.parse`. Pour chaque document, le script suit 4 étapes :
 
-1. **Lecture** : On a un lecteur par format (`lire_pdf`, `lire_html`, `lire_docx`, `lire_txt`) qui nous sert à extraire le texte du document.
+1. **Lecture** : On a un lecteur par format (`read_pdf`, `read_html`, `read_docx`, `read_txt`) qui nous sert à extraire le texte du document.
 2. **Filtrage** : On retire tout ce qui n'est pas du contenu (en-têtes de page, menus, références...).
 3. **Normalisation** : On utilise une fonction `clean()`, commune à tous les formats, qui normalise la sortie pour produire un résultat lisible par le modèle.
 4. **Export** : On sort un fichier JSON par document dans `data/clean/`.
@@ -295,17 +299,17 @@ Un fichier JSON par document, qui garde le même nom que le fichier d'origine. J
 {
   "source": "ppe3_projet_consultation_2025.pdf",
   "format": "pdf",
-  "titre": "Projet de PPE n°3 soumis à la consultation (mars 2025)",
-  "editeur": "Ministère chargé de l'énergie",
-  "filiere": "politique",
+  "title": "Projet de PPE n°3 soumis à la consultation (mars 2025)",
+  "publisher": "Ministère chargé de l'énergie",
+  "sector": "politique",
   "url": "https://...",
-  "licence": "Information publique (CRPA art. L321-1)",
-  "date_acces": "2026-11-21",
-  "date_traitement": "2026-11-21",
-  "nb_caracteres": 574492,
-  "nb_mots": 91540,
-  "texte": "...",
-  "pages": [{"page": 1, "texte": "..."}, ...]
+  "license": "Information publique (CRPA art. L321-1)",
+  "access_date": "2026-11-21",
+  "processed_date": "2026-11-21",
+  "char_count": 573640,
+  "word_count": 90825,
+  "text": "...",
+  "pages": [{"page": 1, "text": "..."}, ...]
 }
 ```
 
@@ -315,7 +319,7 @@ Les métadonnées viennent de `sources.csv`. Le champ `pages` n'existe que pour 
 
 À la fin du traitement, le script affiche le nombre de mots de chaque document et signale ceux qui en ont moins de 200.
 
-Mais surtout, il vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé de son document (dictionnaire `REPONSES`). Si une règle de nettoyage casse "240 MW" ou "15,8 %", par exemple, on le détecte tout de suite sans attendre de s'en rendre compte à l'étape 8.
+Mais surtout, il vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé de son document (colonnes `excerpt` et `sources` de `questions.csv`, fonction `check_answers()`). Si une règle de nettoyage casse "240 MW" ou "15,8 %", par exemple, on le détecte tout de suite sans attendre de s'en rendre compte à l'étape 8.
 
 Résultat : 25 documents traités, 0 erreur, et les 10 réponses sont présentes dans le texte nettoyé de leur document.
 
@@ -347,7 +351,146 @@ On note quand même quelques limites sur notre façon d'extraire les information
 
 ## Étape 3 : chunking et vectorisation
 
-_À venir._
+### 3.1 Objectif de l'étape
+
+Découper les 25 textes nettoyés en passages de taille contrôlée, puis transformer chaque passage en vecteur avec un modèle d'embedding exécuté en local. C'est ces vecteurs qui vont nous permettre de faire de la recherche sémantique. L'idée ça va être de vectoriser les questions de la même façon, et ensuite de chercher les passages dont le vecteur est le plus proche.
+
+Deux nouvelles commandes :
+- `python -m neurolex.compare` compare plusieurs tailles de passages et plusieurs modèles sur les 10 questions de validation
+- `python -m neurolex.chunk` produit le découpage et les vecteurs définitifs avec la configuration retenue
+
+### 3.2 Découpage des passages
+
+Le découpage est écrit à la main dans `chunk.py`, sans utiliser LangChain ni LlamaIndex comme le préconisait l'énoncé. Le principe est le même que leurs découpeurs récursifs (paragraphes, puis phrases), mais j'ai préféré en faire un moi-même pour plusieurs raisons.
+
+Déjà parce qu'en faire un moi-même me permets d'apprendre et de comprendre comment ces découpeurs fonctionnent. Mais aussi parce que le découpeur utilisé ici avait besoin de deux choses que ceux de LangChain ou LlamaIndex ne proposaient pas, à savoir garder la page de chaque passage PDF et le titre de section de chaque passage.
+
+Voici les règles que j'ai implémenté dans de découpeur :
+1. **On ne coupe jamais au milieu d'une phrase.** Le texte est découpé en paragraphes, puis en phrases. On détecte la fin d'une phrase en cherchant une ponctuation forte suivie d'une majuscule, d'un chiffre ou d'un guillemet. Ça évite de couper dans "art. L. 321-1" ou "15,8 %" par exemple. Les phrases sont ensuite regroupées jusqu'à la taille visée.
+2. **Chevauchement.** Chaque passage commence par la fin du précédent. On préfère faire ça plutôt qu'un chevauchement par phrases entières car ce dernier donnait des chevauchements presques toujours vides. La plupart des phrases du corpus dépassent 100 caractères, et ne rentraient donc jamais dans la limite. Avec la reprise de la fin de phrase, presque toutes les paires se chevauchent, et une information à cheval sur deux passages reste ainsi lisible en entier dans au moins l'un des deux.
+3. **Un passage ne mélange jamais deux sections.** Un titre `## ` ferme le passage en cours, et chaque passage retient le titre de sa section.
+4. **Les PDF sont découpés en continu.** Dans l'étape 2 nous avions découpé les pdf page par page. J'ai préféré revenir sur cette décision, car le découpage page par page coupait les phrases à cheval sur deux pages. On obtenait des passages comme "hydroélectriques." ou "réindustrialisation de la France.", sans aucun sens seuls. 
+On va donc préférer un découpage continu. Chaque phrase garde le numéro de sa page, et un passage retient la page de sa première phrase. On fait aussi attention à recoller les phrases coupées par un saut de page. Si une page se termine sans ponctuation finale et que la suivante commence par une minuscule, les deux morceaux sont réunis.
+5. **Les passages de moins de 4 mots sont retirés.** C'est généralement des restes de mise en page ("4.1.", "Figure 10.", "Sommaire") qui n'ont pas été supprimés par l'étape de nettoyage.
+
+### 3.3 Ajouter le contexte au passage vectorisé
+
+Prenons le passage qui contient la réponse à la Q10 : "La puissance unitaire des éoliennes est de 6 mégawatts installés, pour une puissance totale du parc de 480 mégawatts installés [...]". Il ne dit pas de quel parc il parle, cette information est dans le titre du document. Le texte donné au modèle est donc le titre du document et la section, suivis du passage :
+
+```
+Parc éolien en mer de Saint-Nazaire (wikitexte) – Descriptif
+Ce parc éolien en mer de 78 km² est construit entre douze et vingt kilomètres des côtes [...]
+La puissance unitaire des éoliennes est de 6 mégawatts installés, pour une puissance totale
+du parc de 480 mégawatts installés [...]
+```
+
+Le texte stocké et affiché à l'utilisateur reste le passage seul. Seul le vecteur bénéficie de ce contexte.
+
+### 3.4 Choix des modèles comparés
+
+Notre corpus étant en français, le modèle `all-MiniLM-L6-v2` proposé par le sujet (entraîné uniquement sur l'anglais) est d'emblée écarté. Voici les alternatives multilingues envisagées :
+
+| Modèle | Paramètres | Dimensions | Longueur max. | Remarque |
+| --- | --- | --- | --- | --- |
+| `all-MiniLM-L6-v2` | 23 M | 384 | 256 tokens | Anglais uniquement (écarté) |
+| `paraphrase-multilingual-MiniLM-L12-v2` | 118 M | 384 | 128 tokens | Multilingue, rapide, mais fenêtre courte |
+| `multilingual-e5-small` | 118 M | 384 | 512 tokens | Multilingue, préfixes `query:` et `passage:` requis |
+| `bge-m3` | 568 M | 1024 | 8192 tokens | Très précis, mais 5 fois plus lourd et lent |
+
+* **Paramètres :** nombre de poids appris (118 M prends environ 470 Mo de place). Plus il y en a, plus le modèle est fin mais lent.
+* **Dimensions :** taille du vecteur résumant le sens du texte (384 nombres). Plus il est grand, plus la représentation est précise, mais plus la recherche est lourde.
+* **Longueur maximale :** capacité de lecture en *tokens*. Les tokens sont le résultat du découpage des mots, des "unités de sous-mots" en somme. 1 token prends environ 3 à 4 caractères en français.
+
+On va retenir les deux modèles multilingues, ils ont la même taille et les mêmes dimensions, comme ça la comparaison porte uniquement sur leur qualité. On garde `bge-m3` comme option de secours, sa lenteur sur ordinateur portable le rend impraticable pour tester 4 découpages du corpus.
+
+**Points d'attention :**
+
+* **Troncature :** au-delà de sa limite, un modèle ignore silencieusement la fin du texte. Avec 128 tokens (~500 caractères), MiniLM coupe les passages longs, le script mesure donc le taux de troncature.
+* **Préfixes e5 :** `multilingual-e5-small` exige `query: ` devant les questions et `passage: ` devant les documents pour rester performant. On les ajoute automatiquement avec la fonction `vectoriser()`.
+* **Normalisation :** les vecteurs sont ramenés à une norme de 1, réduisant la similarité à un simple produit scalaire et accélérant les étapes 4 et 5.
+
+### 3.5 Protocole de comparaison
+
+`compare.py` teste chaque combinaison de modèle et de taille : 2 modèles entraînés sur 4 tailles (300, 500, 800 et 1 200 caractères). Pour chaque configuration :
+
+1. Le corpus est découpé et vectorisé
+2. Les 10 questions de `questions.md` sont vectorisées
+3. Pour chaque question, les passages sont classés par similarité, et on note le rang du premier passage pertinent. *(Un passage est pertinent s'il vient du bon document et contient la réponse attendue.)*
+
+On en ressort trois mesures :
+
+- **Hit@1** : Part des questions dont le premier résultat est pertinent.
+- **Hit@5** : Part des questions ayant au moins un passage pertinent dans le top 5. C'est la mesure la plus importante pour nous, car le RAG de l'étape 5 donnera plusieurs passages au LLM, pas un seul.
+- **MRR** (mean reciprocal rank) : Mesure la position du premier passage pertinent en faisant la moyenne de $1/\text{rang}$ sur toutes les questions (1 s'il est toujours 1er, 0,5 s'il est 2e, 0,33 s'il est 3e, 0 s'il est absent). Le MRR permet de départager deux modèles en récompensant celui qui remonte la bonne réponse le plus haut dans le classement.
+
+Pour que le test soit juste, j'ai d'abord vérifié que chaque réponse figure bien dans au moins un passage, pour toutes les tailles. Une question ratée vient ainsi du modèle et non du découpage.
+
+### 3.6 Résultats
+
+| Modèle | Taille | Passages | Tronqués | Durée | Hit@1 | Hit@5 | MRR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| MiniLM-L12 multilingue | 300 | 7 205 | 3 % | 154 s | 1/10 | 2/10 | 0,17 |
+| MiniLM-L12 multilingue | 500 | 4 636 | 44 % | 122 s | 2/10 | 4/10 | 0,29 |
+| MiniLM-L12 multilingue | 800 | 2 757 | 93 % | 70 s | 2/10 | 3/10 | 0,28 |
+| MiniLM-L12 multilingue | 1 200 | 1 745 | 95 % | 47 s | 2/10 | 7/10 | 0,34 |
+| multilingual-e5-small | 300 | 7 205 | 0 % | 189 s | 3/10 | 7/10 | 0,48 |
+| multilingual-e5-small | 500 | 4 636 | 0 % | 191 s | 4/10 | 6/10 | 0,53 |
+| multilingual-e5-small | 800 | 2 757 | 0 % | 174 s | 4/10 | 7/10 | 0,55 |
+| multilingual-e5-small | 1 200 | 1 745 | 1 % | 169 s | 4/10 | 7/10 | 0,54 |
+
+La durée est celle de la vectorisation du corpus, sur un ordinateur portable sans utiliser la carte graphique. Rang du premier passage pertinent pour chaque question ("-" : au-delà du 10e) :
+
+| Configuration | Q1 | Q2 | Q3 | Q4 | Q5 | Q6 | Q7 | Q8 | Q9 | Q10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| MiniLM / 300 | 1 | - | 2 | - | - | - | - | - | 10 | 8 |
+| MiniLM / 500 | 1 | 3 | 2 | 9 | - | - | - | - | - | 1 |
+| MiniLM / 800 | 7 | 3 | 1 | - | - | 8 | - | - | 6 | 1 |
+| MiniLM / 1 200 | 5 | 3 | 1 | 9 | - | 3 | - | 4 | 5 | 1 |
+| e5-small / 300 | 2 | 1 | 1 | - | 3 | - | 1 | - | 2 | 2 |
+| e5-small / 500 | 2 | 1 | 2 | 9 | 7 | - | 1 | - | 1 | 1 |
+| e5-small / 800 | 1 | 1 | 3 | 9 | - | 2 | 1 | 10 | 1 | 2 |
+| e5-small / 1 200 | 4 | 1 | 1 | - | - | 8 | 1 | 2 | 1 | 2 |
+
+**Analyse**
+
+- **e5-small est meilleur que le MiniLM multilingue pour toutes les tailles** : son MRR va de 0,48 à 0,55, contre 0,17 à 0,34. Cette différence s'explique par leur différence dans l'entraînement. e5 a été entraîné spécifiquement pour la recherche sémantique (associer une question à un passage qui y répond), alors que le MiniLM l'a été pour reconnaître des phrases de même sens.
+- **La troncature du MiniLM se vérifie.** 44% des passages dépassent sa limite dès 500 caractères, et plus de 90% à 800 et 1 200. Sa rapidité apparente vient de là, il calcule moins puisqu'il lit moins.
+- **Pour e5, la taille compte peu**. 6 à 7 questions sur 10 sont trouvées dans les 5 premiers passages, quelle que soit la taille. Avec 10 questions, un écart d'une question (10 points) n'est pas significatif.
+
+Les échecs sont surtout liés aux documents eux-mêmes :
+- Q4 tire sa réponse de l'infographie de RTE, or les chiffres sont extraits sans leur libellé.
+- Q5 est trouvée avec des passages courts mais pas longs, car le chiffre y est noyé dans un texte plus long.
+- Q6 souffre de la domination du projet de PPE 3, des dizaines de passages parlent d'objectifs de consommation et se disputent la première place.
+
+**Configuration retenue**
+
+On va retenir `multilingual-e5-small`, avec des passages de 800 caractères et un chevauchement de 150. C'est elle qui obtient le meilleur MRR (0,55), le meilleur Hit@1 (à égalité) et un Hit@5 de 7/10, sans troncature. À qualité égale, elle produit 40% de passages de moins que la taille 500 (2 757 contre 4 636), ce qui rend la recherche plus rapide. Enfin, la taille reste adaptée à l'étape 5. 5 passages de 800 caractères représentent environ 4 000 caractères de contexte, ce qui reste raisonnable pour un petit LLM local.
+
+### 3.7 Volume et répartition
+
+Avec la configuration retenue (passages de 800 caractères, chevauchement de 150), le corpus donne 2 757 passages, d'une longueur médiane de 690 caractères (de 49 à 949). Aucun ne dépasse la longueur maximale du modèle (512 tokens).
+
+La répartition est très déséquilibrée :
+| Document | Passages | Part |
+|---|---:|---:|
+| Projet de PPE 3 | 1 052 | 38 % |
+| Panorama de la chaleur renouvelable | 299 | 11 % |
+| Énergie éolienne en France (Wikipédia) | 267 | 10 % |
+| Avis de l'Autorité environnementale sur la PPE 3 | 227 | 8 % |
+| Énergie solaire en France (Wikipédia) | 213 | 8 % |
+
+Les documents liés à la PPE 3 (le projet et l'avis de l'Ae) fournissent à eux seuls 46% des passages. Ça pose problème parce que sur une question vague, ces passages ont statistiquement plus de chances d'occuper les premières places. On en tiendra compte à l'étape 5, par exemple en limitant le nombre de passages retenus par document ou en filtrant par filière.
+
+### 3.8 Fichiers produits
+
+Dans `data/vectors/`, non versionné :
+
+| Fichier | Contenu |
+|---|---|
+| `chunks.json` | la liste des passages avec identifiant (`<document>-<numéro>`), texte, page, section, et métadonnées du document (titre, éditeur, filière, format, URL) |
+| `vectors.npy` | une matrice numpy (nombre de passages × dimension). La ligne *i* est le vecteur du passage *i* de `chunks.json` |
+| `config.json` | le modèle, la taille, le chevauchement et la date : l'étape 4 doit vectoriser les questions avec le même modèle |
+| `comparison.json` | les résultats détaillés de `compare.py` |
 
 ## Étape 4 : base vectorielle et API REST
 

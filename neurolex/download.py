@@ -1,3 +1,12 @@
+"""
+Étape 1 : téléchargement du corpus décrit dans sources.csv vers data/raw/.
+
+python -m neurolex.download
+
+Les documents ne sont pas versionnés : ce script permet de reconstruire le dossier data/raw/ à l'identique à partir de sources.csv.
+Les empreintes SHA-256 sont notées dans corpus.lock.json (versionné), ce qui permet de savoir si un document a changé chez son éditeur depuis le dernier téléchargement.
+"""
+
 import os
 import sys
 import time
@@ -7,182 +16,242 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
-from pathlib import Path
 from urllib.parse import quote
+
 from neurolex.corpus import (
     LOCK_FILE,
     RAW_DIR,
     SOURCES_CSV,
     Source,
     SourcesError,
-    charger_sources,
-    detecter_format,
-    ecrire_lock,
-    lire_lock,
+    detect_format,
+    load_sources,
+    read_lock,
     sha256,
-    sha256_fichier,
+    sha256_file,
+    write_lock,
 )
 
+# truststore fait vérifier les certificats HTTPS par le système d'exploitation au lieu de la liste interne de Python.
+# Le système sait compléter une chaîne de certificats incomplète comme un navigateur. La vérification reste active.
 try:
-    # truststore fait vérifier les certificats par le système d'exploitation au lieu de la liste interne de Python.
     import truststore
     truststore.inject_into_ssl()
 except ImportError:
     pass
 
-# On renseigne User-Agent par conformité avec Wikipédia
+
+# Wikipédia demande que les robots s'identifient avec un User-Agent explicite
 USER_AGENT = "NeuroLexRAG"
 # Garde-fou contre un lien qui pointerait vers une archive géante
-TAILLE_MAX = 200 * 1024 * 1024  # 200 Mo
-# Une vraie page d'article fait plusieurs dizaines de Ko. Une page HTML de moins de 2 Ko est presque toujours une redirection en JavaScript ou une page anti-robots.
-TAILLE_MIN_HTML = 2048
-# Codes d'erreurs passagères que l'on peut ignorer en essayant plusieurs fois
-CODES_A_RETENTER = {429, 500, 502, 503, 504}
+MAX_SIZE = 200 * 1024 * 1024  # 200 Mo
+# Une vraie page d'article fait plusieurs dizaines de Ko.
+# Une page HTML de moins de 2 Ko est presque toujours une redirection en JavaScript ou une page anti-robots.
+MIN_HTML_SIZE = 2048
+# Codes HTTP d'erreurs passagères pour lesquels on peut juste réessayer
+RETRY_CODES = {429, 500, 502, 503, 504}
+# Réglages du téléchargement
+WORKERS = 4   # téléchargements simultanés
+TIMEOUT = 60  # secondes avant d'abandonner une requête
+ATTEMPTS = 3  # nombre de tentatives pour une erreur passagère
+PAUSE = 1.0   # attente avant la 2e tentative, doublée à chaque fois (1 s, 2 s...)
 
 
 @dataclass
-class Resultat:
-    source: Source
-    statut: str  # "telecharge", "deja_present", "echec", "prevu"
-    message: str = ""
-    empreinte: str | None = None
-    octets: int = 0
-    change: bool = False  # le contenu diffère de celui noté dans corpus.lock.json
+class Result:
+    """Résultat du traitement d'un document."""
+
+    source: Source                  # source du document
+    status: str                     # "downloaded", "already_present" ou "failed"
+    message: str = ""               # message d'erreur éventuel
+    checksum: str | None = None     # empreinte SHA-256 du fichier
+    size: int = 0                   # taille en octets
+    changed: bool = False           # le contenu diffère de celui noté dans corpus.lock.json
 
 
-class ErreurTelechargement(Exception):
-    pass
+class DownloadError(Exception):
+    """Échec définitif du téléchargement d'un document."""
 
 
-def normaliser_url(url):
-    """Encode les caractères non ASCII sans réencoder les %XX déjà présents."""
+# ---------------------------------------------------------------------------
+# Téléchargement d'un fichier
+# ---------------------------------------------------------------------------
+
+def normalize_url(url):
+    """Encode les caractères non ASCII d'une URL sans réencoder les %XX déjà présents."""
     return quote(url, safe=":/?#[]@!$&'()*+,;=%~")
 
 
-def recuperer(url, timeout, essais, pause):
-    """GET avec quelques nouvelles tentatives sur les erreurs passagères."""
-    requete = urllib.request.Request(normaliser_url(url), headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
-    derniere_erreur: Exception | None = None
-    for tentative in range(1, essais + 1):
+def fetch(url):
+    """
+    Télécharge une URL et renvoie son contenu (bytes).
+
+    Réessaie plusieurs fois en cas d'erreur passagère. Lève une DownloadError en cas d'échec.
+    """
+    headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+    request = urllib.request.Request(normalize_url(url), headers=headers)
+    last_error = None
+
+    for attempt in range(1, ATTEMPTS + 1):
         try:
-            with urllib.request.urlopen(requete, timeout=timeout) as reponse:
-                donnees = reponse.read(TAILLE_MAX + 1)
-            if len(donnees) > TAILLE_MAX:
-                raise ErreurTelechargement(f"fichier trop gros (> {TAILLE_MAX // 2**20} Mo)")
-            return donnees
-        except urllib.error.HTTPError as e:
-            if e.code not in CODES_A_RETENTER:
-                raise ErreurTelechargement(f"HTTP {e.code} {e.reason}") from e
-            derniere_erreur = e
-        except urllib.error.URLError as e:
-            if "CERTIFICATE_VERIFY_FAILED" in str(e.reason):
-                # Inutile de réessayer, le résultat sera le même.
-                raise ErreurTelechargement("certificat du serveur non vérifiable par Python (installer truststore : pip install -r requirements.txt)") from e
-            derniere_erreur = e
-        except (TimeoutError, ConnectionError) as e:
-            derniere_erreur = e
-        if tentative < essais:
-            time.sleep(pause * 2 ** (tentative - 1))  # 1 s, 2 s, 4 s...
-    raise ErreurTelechargement(f"échec après {essais} tentatives : {derniere_erreur}")
+            # On lit au plus MAX_SIZE + 1 octets. Si on en reçoit plus, c'est trop gros
+            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+                data = response.read(MAX_SIZE + 1)
+            if len(data) > MAX_SIZE:
+                raise DownloadError(f"fichier trop gros (> {MAX_SIZE // 2**20} Mo)")
+            return data
+
+        except urllib.error.HTTPError as error:
+            # Erreur HTTP définitive, inutile de réessayer
+            if error.code not in RETRY_CODES:
+                raise DownloadError(f"HTTP {error.code} {error.reason}") from error
+            last_error = error
+
+        except urllib.error.URLError as error:
+            # Certificat invalide, réessayer donnerait le même résultat
+            if "CERTIFICATE_VERIFY_FAILED" in str(error.reason):
+                raise DownloadError("certificat du serveur non vérifiable par Python (installer truststore : pip install -r requirements.txt)") from error
+            last_error = error
+
+        except (TimeoutError, ConnectionError) as error:
+            last_error = error
+
+        # Erreur passagère : on attend avant de réessayer, deux fois plus à chaque fois
+        if attempt < ATTEMPTS:
+            time.sleep(PAUSE * 2 ** (attempt - 1))
+
+    raise DownloadError(f"échec après {ATTEMPTS} tentatives : {last_error}")
 
 
-def ecrire_atomique(chemin, donnees):
-    """Écrit dans un fichier temporaire puis le renomme : jamais de fichier à moitié écrit."""
-    temporaire = chemin.with_name(chemin.name + ".part")
-    temporaire.write_bytes(donnees)
-    os.replace(temporaire, chemin)
+def write_atomic(path, data):
+    """
+    Écrit un fichier sans risque de le laisser à moitié écrit.
+
+    On écrit d'abord un fichier temporaire "xxx.part", puis on le renomme.
+    Ainsi, un téléchargement interrompu est facilement détectable grâce à l'extension.
+    """
+    temporary = path.with_name(path.name + ".part")
+    temporary.write_bytes(data)
+    os.replace(temporary, path)
 
 
-def traiter(source, dossier, lock, force, timeout, essais, pause):
-    cible = dossier / source.fichier
-    empreinte_connue = lock.get(source.fichier, {}).get("sha256")
+def process_source(source, lock):
+    """Télécharge un document s'il manque, le vérifie et l'écrit dans data/raw/."""
+    target = RAW_DIR / source.filename
+    known_checksum = lock.get(source.filename, {}).get("sha256")
 
-    if cible.exists() and not force:
-        empreinte = sha256_fichier(cible)
-        res = Resultat(source, "deja_present", empreinte=empreinte, octets=cible.stat().st_size)
-        if empreinte_connue and empreinte != empreinte_connue:
-            res.change = True
-            res.message = "empreinte différente de corpus.lock.json"
-        return res
+    # Document déjà présent, on vérifie seulement son empreinte
+    if target.exists():
+        checksum = sha256_file(target)
+        result = Result(source, "already_present", checksum=checksum, size=target.stat().st_size)
+        if known_checksum and checksum != known_checksum:
+            result.changed = True
+            result.message = "empreinte différente de corpus.lock.json"
+        return result
 
+    # Téléchargement
     try:
-        donnees = recuperer(source.url, timeout, essais, pause)
-    except ErreurTelechargement as e:
-        return Resultat(source, "echec", str(e))
+        data = fetch(source.url)
+    except DownloadError as error:
+        return Result(source, "failed", str(error))
 
-    if not donnees:
-        return Resultat(source, "echec", "réponse vide")
-    format_reel = detecter_format(donnees)
-    if format_reel != source.format:
-        # Généralement une page HTML d'erreur ou de consentement à la place d'un PDF.
-        return Resultat(source, "echec", f"format reçu \"{format_reel}\" au lieu de \"{source.format}\"")
-    if source.format == "html" and len(donnees) < TAILLE_MIN_HTML:
-        return Resultat(source, "echec", f"page HTML de {len(donnees)} octets seulement (redirection ou page anti-robots ?)")
+    # Vérifications du contenu reçu, avant d'écrire quoi que ce soit sur le disque
+    if not data:
+        return Result(source, "failed", "réponse vide")
 
-    ecrire_atomique(cible, donnees)
-    empreinte = sha256(donnees)
-    res = Resultat(source, "telecharge", empreinte=empreinte, octets=len(donnees))
-    if empreinte_connue and empreinte != empreinte_connue:
-        res.change = True
-        res.message = "le document a changé depuis le dernier téléchargement"
-    return res
+    real_format = detect_format(data)
+    if real_format != source.format:
+        # Généralement une page HTML d'erreur ou de consentement à la place d'un PDF
+        return Result(source, "failed", f"format reçu \"{real_format}\" au lieu de \"{source.format}\"")
+
+    if source.format == "html" and len(data) < MIN_HTML_SIZE:
+        return Result(source, "failed", f"page HTML de {len(data)} octets seulement (redirection ou page anti-robots ?)",)
+
+    # Écriture, puis comparaison avec l'empreinte connue
+    write_atomic(target, data)
+    checksum = sha256(data)
+    result = Result(source, "downloaded", checksum=checksum, size=len(data))
+    if known_checksum and checksum != known_checksum:
+        result.changed = True
+        result.message = "le document a changé depuis le dernier téléchargement"
+    return result
 
 
-def telecharger_corpus(sources, dossier = RAW_DIR, lock_path = LOCK_FILE, force = False, workers = 4,
-                       timeout = 60, essais = 3, pause = 1.0, afficher = print, noms_valides = None):
-    """Télécharge sources et met à jour le lock."""
-    dossier.mkdir(parents=True, exist_ok=True)
-    lock = lire_lock(lock_path)
+# ---------------------------------------------------------------------------
+# Téléchargement du corpus
+# ---------------------------------------------------------------------------
 
-    # On va utiliser des threads sinon ça va être très long
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        resultats = list(pool.map(lambda s: traiter(s, dossier, lock, force, timeout, essais, pause), sources))
+def download_corpus(sources):
+    """Télécharge tous les documents de `sources`, affiche le bilan et met à jour le lock."""
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    lock = read_lock()
 
-    for r in resultats:
-        icone = {"telecharge": "OK  ", "deja_present": "--  ", "echec": "ERR "}[r.statut]
-        detail = f"{r.octets / 1024:8.0f} Ko" if r.octets else ""
-        note = f"  ({r.message})" if r.message else ""
-        afficher(f"{icone}{r.source.fichier:<55}{detail}{note}")
+    # Téléchargements en parallèle : beaucoup plus rapide qu'un par un.
+    # pool.map renvoie les résultats dans le même ordre que `sources`.
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        results = list(pool.map(lambda source: process_source(source, lock), sources))
 
-    # Mise à jour du lock pour les fichiers déjà présents
-    aujourd_hui = date.today().isoformat()
-    for r in resultats:
-        if r.statut == "telecharge" or (r.statut == "deja_present" and r.source.fichier not in lock):
-            lock[r.source.fichier] = {
-                "url": r.source.url,
-                "sha256": r.empreinte,
-                "octets": r.octets,
-                "telecharge_le": aujourd_hui,
+    # Affichage d'une ligne par document
+    labels = {"downloaded": "OK  ", "already_present": "--  ", "failed": "ERR "}
+    for result in results:
+        size = ""
+        if result.size:
+            size = f"{result.size / 1024:8.0f} Ko"
+        note = ""
+        if result.message:
+            note = f"  ({result.message})"
+        print(f"{labels[result.status]}{result.source.filename:<55}{size}{note}")
+
+    # Mise à jour du lock : documents téléchargés, et documents présents mais pas encore notés
+    today = date.today().isoformat()
+    for result in results:
+        is_new = result.status == "downloaded"
+        is_unknown = result.status == "already_present" and result.source.filename not in lock
+        if is_new or is_unknown:
+            lock[result.source.filename] = {
+                "url": result.source.url,
+                "sha256": result.checksum,
+                "size_bytes": result.size,
+                "downloaded_on": today,
             }
-    if noms_valides is None:
-        noms_valides = {s.fichier for s in sources}
-    lock = {nom: e for nom, e in lock.items() if nom in noms_valides}
-    ecrire_lock(lock, lock_path)
-    return resultats
+
+    # On retire du lock les documents qui ne sont plus dans sources.csv
+    current_filenames = {source.filename for source in sources}
+    cleaned_lock = {}
+    for filename, entry in lock.items():
+        if filename in current_filenames:
+            cleaned_lock[filename] = entry
+    write_lock(cleaned_lock)
+
+    return results
 
 
-def main() -> int:
+def main():
+    # Lecture de sources.csv : on s'arrête s'il contient des erreurs
     try:
-        sources = charger_sources(SOURCES_CSV)
-    except SourcesError as e:
+        sources = load_sources(SOURCES_CSV)
+    except SourcesError as error:
         print(f"{SOURCES_CSV} contient des erreurs :", file=sys.stderr)
-        for err in e.erreurs:
-            print(f"  - {err}", file=sys.stderr)
+        for message in error.errors:
+            print(f"  - {message}", file=sys.stderr)
         return 2
-    print(f"{len(sources)} documents -> {RAW_DIR}\n")
 
-    resultats = telecharger_corpus(sources, RAW_DIR, LOCK_FILE, noms_valides={s.fichier for s in sources})
-    n = {k: sum(r.statut == k for r in resultats) for k in ("telecharge", "deja_present", "echec")}
-    
+    print(f"{len(sources)} documents -> {RAW_DIR}\n")
+    results = download_corpus(sources)
+
+    # Bilan
+    downloaded = sum(1 for r in results if r.status == "downloaded")
+    already_present = sum(1 for r in results if r.status == "already_present")
+    failed = sum(1 for r in results if r.status == "failed")
+    changed = sum(1 for r in results if r.changed)
     print(
-        f"\n{n['telecharge']} téléchargé(s),",
-        f"{n['deja_present']} déjà présent(s),",
-        f"{n['echec']} échec(s),", 
-        f"{sum(r.change for r in resultats)} document(s) modifié(s) depuis le lock."
+        f"\n{downloaded} téléchargé(s), {already_present} déjà présent(s), {failed} échec(s), "
+        f"{changed} document(s) modifié(s) depuis le lock."
     )
-    if n["echec"]:
+    if failed:
         print("Pour les échecs : vérifier l'URL dans un navigateur, puis corriger sources.csv.")
-    return bool(n["echec"])
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

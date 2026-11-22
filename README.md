@@ -39,6 +39,18 @@ python -m neurolex.parse
 
 Crée un fichier JSON par document dans `data/clean/` (texte nettoyé et métadonnées), puis vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé.
 
+### Étape 3 : découper en passages et vectoriser
+
+```bash
+python -m neurolex.compare
+python -m neurolex.chunk
+```
+
+`python -m neurolex.compare` compare les tailles de passages et les modèles sur les 10 questions, ce qui peut être long
+`python -m neurolex.chunk` découpe et vectorise avec la configuration retenue, et écrit `data/vectors/chunks.json` (les passages et leurs métadonnées) et `data/vectors/vectors.npy` (un vecteur par passage, dans le même ordre).
+
+Le premier lancement télécharge les modèles d'embedding depuis Hugging Face (quelques centaines de Mo chacun), puis tout tourne en local.
+
 ## Structure
 
 ```
@@ -47,13 +59,17 @@ neurolex-rag/
 │   ├── corpus.py       #   fonctions partagées
 │   ├── download.py     #   téléchargement du corpus
 │   ├── check.py        #   contrôle du corpus
-│   └── parse.py        #   extraction et nettoyage du texte
+│   ├── parse.py        #   extraction et nettoyage du texte
+│   ├── chunk.py        #   découpage en passages et vectorisation
+│   └── compare.py      #   comparaison des tailles de passages et des modèles
 ├── docs/rapport.md     # rapport de projet
 ├── data/raw/           # documents bruts (non versionnés)
 ├── data/clean/         # un JSON par document nettoyé (non versionné)
+├── data/vectors/       # passages, vecteurs et résultats de comparaison (non versionnés)
 ├── sources.csv         # référence du corpus
 ├── corpus.lock.json    # empreintes
-├── questions.md        # questions de validation
+├── questions.csv       # questions de validation (lues par les scripts)
+├── questions.md        # les mêmes questions, en version lisible
 ├── requirements.txt    # librairies requises à l'exécution du code
 └── .gitignore          # permets d'ignorer les pycache et surtout les données téléchargées
 ```
@@ -62,7 +78,7 @@ neurolex-rag/
 
 - [x] Étape 1 : cadrage, corpus, téléchargement reproductible
 - [x] Étape 2 : parsing et prétraitement
-- [ ] Étape 3 : chunking et embeddings
+- [x] Étape 3 : chunking et embeddings
 - [ ] Étape 4 : base vectorielle et API REST
 - [ ] Étape 5 : recherche sémantique et RAG
 - [ ] Étape 6 : interface web
@@ -71,4 +87,4 @@ neurolex-rag/
 
 ## Licences des documents
 
-Les documents restent la propriété de leurs éditeurs (colonne `licence` de `sources.csv`).
+Les documents restent la propriété de leurs éditeurs (colonne `license` de `sources.csv`).
