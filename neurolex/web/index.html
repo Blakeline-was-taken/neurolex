@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!--
+    Interface web de NeuroLex (étape 6).
+
+    Servie par l'API à l'adresse http://127.0.0.1:8000/, elle envoie les questions à la route POST /chat et affiche les réponses avec leurs sources.
+-->
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>NeuroLex RAG</title>
+    <link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+
+<div class="window">
+
+    <!-- Barre de titre de la fenêtre -->
+    <div class="title-bar">NeuroLex RAG - Les énergies renouvelables en France</div>
+
+    <div class="window-body">
+
+        <!-- Panneau de gauche : réglages de la recherche -->
+        <div class="sidebar">
+
+            <fieldset>
+                <legend>Recherche</legend>
+
+                <label for="k">Passages donnés au LLM : <span id="k-value">5</span></label>
+                <input type="range" id="k" min="1" max="10" value="5">
+
+                <label for="sector">Filière :</label>
+                <select id="sector">
+                    <option value="">(toutes)</option>
+                </select>
+
+                <label for="source">Document :</label>
+                <select id="source">
+                    <option value="">(tous)</option>
+                </select>
+            </fieldset>
+
+            <fieldset>
+                <legend>Modèle</legend>
+
+                <label for="model">LLM :</label>
+                <select id="model"></select>
+            </fieldset>
+
+            <fieldset>
+                <legend>Base</legend>
+                <div id="stats">Chargement...</div>
+            </fieldset>
+
+        </div>
+
+        <!-- Partie principale : fil de discussion et champ de saisie -->
+        <div class="main">
+
+            <div id="conversation" class="conversation">
+                <p class="hint">
+                    Posez une question sur les énergies renouvelables en France : état du parc et de la production
+                    (données 2024), objectifs de la PPE 3. Chaque réponse cite ses sources.
+                </p>
+            </div>
+
+            <form id="question-form" class="question-form">
+                <input type="text" id="question" placeholder="Votre question..." autocomplete="off">
+                <button type="submit" id="send-button">Envoyer</button>
+            </form>
+
+        </div>
+
+    </div>
+
+    <!-- Barre d'état, en bas de la fenêtre -->
+    <div id="status-bar" class="status-bar">Prêt</div>
+
+</div>
+
+<script src="/web/app.js"></script>
+</body>
+</html>

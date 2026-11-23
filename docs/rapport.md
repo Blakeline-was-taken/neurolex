@@ -11,7 +11,7 @@ Ce rapport décrit, étape par étape, ce qui a été construit et pourquoi chaq
 3. [Étape 3 : chunking et vectorisation](#étape-3--chunking-et-vectorisation)
 4. [Étape 4 : base vectorielle et API REST](#étape-4--base-vectorielle-et-api-rest)
 5. [Étape 5 : recherche sémantique et RAG](#étape-5--recherche-sémantique-et-rag)
-6. Étape 6 : interface web (à venir)
+6. [Étape 6 : interface web](#étape-6--interface-web)
 7. Fonctionnement du système complet (à venir)
 8. Évaluation et limites (à venir)
 
@@ -199,8 +199,12 @@ neurolex-rag/
 │   │   ├── llm.py           #     appel du LLM local (Ollama)
 │   │   ├── pipeline.py      #     recherche, prompt, réponse et sources
 │   │   └── evaluate.py      #     évaluation des réponses
-│   └── api/                 #   étapes 4 à 6
-│       └── app.py           #     API REST FastAPI
+│   ├── api/                 #   étapes 4 à 6
+│   │   └── app.py           #     API REST FastAPI
+│   └── web/                 #   étape 6 : interface web, servie par l'API
+│       ├── index.html       #     structure de la page
+│       ├── style.css        #     apparence
+│       └── app.js           #     appels à l'API et affichage
 ├── docs/rapport.md          # rapport de projet (ce document)
 ├── data/raw/                # documents bruts (étape 1)
 ├── data/clean/              # textes nettoyés, un JSON par document (étape 2)
@@ -812,7 +816,67 @@ On retient donc `gemma3:4b` comme modèle par défaut. On aurait pu retoucher le
 
 ## Étape 6 : interface web
 
-_À venir._
+### 6.1 Objectif de l'étape
+
+Donner au système une interface graphique utilisable. Une zone de dialogue pour poser ses questions, et, sous chaque réponse, les sources exactes (fichier et page) des passages cités. L'utilisateur doit pouvoir vérifier d'où vient chaque information.
+
+L'interface se lance avec l'API :
+
+```bash
+uvicorn neurolex.api.app:app --reload
+```
+
+puis s'ouvre à l'adresse `http://127.0.0.1:8000`.
+
+### 6.2 Structure du site
+
+Pour cette étape j'ai préféré rester sur une page web classique, le but du projet ne reposant pas vraiment sur la qualité du site web. FastAPI sert directement les fichiers de l'interface, on a juste à lancer un serveur. La conversation reste simplement en mémoire dans la page. Ça me laisse aussi la main sur l'affichage, ce qui permet par exemple de rendre les citations `[1]` cliquables.
+
+Les fichiers sont dans `neurolex/web/` :
+- `index.html` (la structure de la page),
+- `style.css` (l'apparence)
+- `app.js` (les appels à l'API et l'affichage).
+
+Côté API, deux routes s'ajoutent dans `app.py` :
+- `GET /` renvoie la page, dont les fichiers sont servis sous `/web/`.
+- `GET /models` liste les modèles installés dans Ollama, pour le choix du modèle.
+
+### 6.3 L'interface
+
+![Interface de NeuroLex](interface.png)
+
+Le style est volontairement sobre, et pour m'amuser, j'ai décidé de partir sur un rendu typique de Windows 95, reflétant le côté quelque peu rustique de ce projet.
+
+- **La zone de dialogue** est au centre. Il y a le fil de la discussion, puis un champ de saisie. Pendant que le LLM rédige, un message d'attente s'affiche, et la barre d'état compte les secondes. Comme les réponses peuvent mettre du temps à venir, il faut montrer que quelque chose se passe.
+- **La réponse** s'affiche avec ses citations cliquables. Un clic sur `[1]` fait défiler jusqu'à la source n°1 et la surligne. "Je ne sais pas" est affiché en gris et en italique, pour qu'on ne le confonde pas avec une vraie réponse.
+- **Le bloc "Sources"**, sous la réponse, donne pour chaque passage cité :
+  - le titre du document et son éditeur
+  - le nom du fichier, la page et la section
+  - le score de similarité
+  - un lien vers le document en ligne
+  - l'extrait cité
+  Si la réponse ne cite aucun passage, un avertissement le signale.
+- **Le bloc "Passages donnés au LLM"** montre tout ce que le modèle avait sous les yeux, y compris les passages qu'il n'a pas cités.
+- **Le panneau de gauche** contient les réglages de la recherche. On peut changer le nombre de passages, mettre un filtre par filière et un filtre par document. Les listes sont remplies au chargement à partir de `GET /stats`, chaque filière avec son nombre de passages. On y choisit aussi le modèle. Ces réglages sont transmis tels quels à `POST /chat`.
+
+### 6.4 Gestion des erreurs
+
+Chaque appel à l'API passe par une même fonction (`apiRequest()` dans `app.js`), qui transforme toute erreur en message lisible, affiché à la place de la réponse.
+
+| Situation | Message affiché |
+|---|---|
+| Ollama arrêté ou modèle non installé (503) | le message de l'API, par exemple "Ollama ne répond pas… : vérifier qu'Ollama est lancé" |
+| Base vide (409) | le message de l'API, aussi affiché dans le panneau "Base" |
+| Requête invalide (422) | "Requête invalide" et la liste des problèmes |
+| API arrêtée | "L'API ne répond pas : vérifier que uvicorn est lancé" |
+
+Le bouton "Envoyer" est désactivé pendant qu'une réponse est en cours, pour ne pas envoyer deux questions à la fois.
+
+### 6.5 Limites
+
+- **Pas de mémoire de la conversation.** L'historique est affiché, mais chaque question est traitée seule. Recharger la page efface la discussion.
+- **Pas d'affichage progressif.** La réponse s'affiche d'un bloc quand elle est complète. Ollama sait envoyer la réponse mot par mot, ce qui rendrait l'attente moins longue, mais il faudrait adapter la route `/chat` et l'interface.
+- **Le lien `#page=N`** fonctionne avec les lecteurs de PDF intégrés aux navigateurs, mais pas toujours si le site d'origine force le téléchargement du fichier.
 
 ## Fonctionnement du système complet
 

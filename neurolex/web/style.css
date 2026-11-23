@@ -1,0 +1,199 @@
+/*
+    Style de l'interface web (étape 6).
+
+    Volontairement sobre, inspiré de Windows 95 : fond gris, police système, bordures en relief.
+*/
+
+
+/* ---------------------------------------------------------------------------
+   Page et fenêtre
+   --------------------------------------------------------------------------- */
+
+body {
+    margin: 0;
+    padding: 16px;
+    background: #008080;
+    font-family: Tahoma, "MS Sans Serif", Arial, sans-serif;
+    font-size: 13px;
+}
+
+.window {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 32px);
+    background: #c0c0c0;
+    border: 2px solid;
+    border-color: #ffffff #808080 #808080 #ffffff;
+}
+
+.title-bar {
+    padding: 3px 6px;
+    background: #000080;
+    color: #ffffff;
+    font-weight: bold;
+}
+
+.window-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 8px;
+    padding: 8px;
+}
+
+.status-bar {
+    margin: 0 8px 6px 8px;
+    padding: 2px 6px;
+    border: 1px solid;
+    border-color: #808080 #ffffff #ffffff #808080;
+}
+
+
+/* ---------------------------------------------------------------------------
+   Panneau de réglages
+   --------------------------------------------------------------------------- */
+
+.sidebar {
+    width: 230px;
+    flex-shrink: 0;
+    overflow-y: auto;
+}
+
+fieldset {
+    margin: 0 0 8px 0;
+    border: 2px groove #ffffff;
+}
+
+label {
+    display: block;
+    margin-top: 6px;
+}
+
+select,
+input[type="range"] {
+    width: 100%;
+    margin-top: 2px;
+}
+
+
+/* ---------------------------------------------------------------------------
+   Discussion
+   --------------------------------------------------------------------------- */
+
+.main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.conversation {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    background: #ffffff;
+    border: 2px solid;
+    border-color: #808080 #ffffff #ffffff #808080;
+}
+
+.hint {
+    color: #808080;
+}
+
+.message {
+    margin-bottom: 14px;
+}
+
+.author {
+    font-weight: bold;
+}
+
+.question .author {
+    color: #000080;
+}
+
+.answer-text {
+    white-space: pre-wrap;
+}
+
+.refused .answer-text {
+    color: #808080;
+    font-style: italic;
+}
+
+.error {
+    color: #800000;
+}
+
+.details-line {
+    color: #808080;
+    font-size: 11px;
+}
+
+a.citation {
+    color: #0000ff;
+}
+
+/* Bloc des sources et des passages, sous la réponse */
+.sources {
+    margin-top: 6px;
+    padding: 4px 8px;
+    background: #f0f0f0;
+    border: 1px solid #808080;
+}
+
+.source {
+    margin: 6px 0;
+}
+
+/* Source mise en évidence quand on clique sur sa citation */
+.source.highlighted {
+    background: #ffff80;
+}
+
+blockquote {
+    margin: 4px 0 4px 16px;
+    font-size: 12px;
+    color: #404040;
+    white-space: pre-wrap;
+}
+
+summary {
+    cursor: pointer;
+    margin-top: 6px;
+}
+
+
+/* ---------------------------------------------------------------------------
+   Champ de saisie et bouton
+   --------------------------------------------------------------------------- */
+
+.question-form {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.question-form input {
+    flex: 1;
+    padding: 3px;
+    font: inherit;
+    border: 2px solid;
+    border-color: #808080 #ffffff #ffffff #808080;
+}
+
+button {
+    padding: 3px 16px;
+    font: inherit;
+    background: #c0c0c0;
+    border: 2px solid;
+    border-color: #ffffff #808080 #808080 #ffffff;
+}
+
+button:active {
+    border-color: #808080 #ffffff #ffffff #808080;
+}
+
+button:disabled {
+    color: #808080;
+}

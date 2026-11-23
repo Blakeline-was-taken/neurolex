@@ -85,9 +85,9 @@ uvicorn neurolex.api.app:app --reload
 
 `python -m neurolex.rag.evaluate` compare les réglages du contexte, puis fait répondre chaque modèle aux questions de validation, ce qui peut prendre plusieurs minutes. Les réponses sont enregistrées dans `data/rag/evaluation.json`.
 
-La route `POST /chat` de l'API répond à une question en citant ses sources, par exemple `{"question": "Quelle est la puissance installée de l'usine marémotrice de la Rance ?"}`.
+### Étape 6 : interface web
 
-Le modèle par défaut est `gemma3:4b`, un autre peut être choisi avec `"model": "ministral-3:8b"`.
+Avec l'API lancée (`uvicorn neurolex.api.app:app --reload`) et Ollama en marche, ouvrir `http://127.0.0.1:8000` dans le navigateur. Chaque réponse affiche ses sources (fichier, page, extrait), et un panneau permet de régler le nombre de passages, de filtrer par filière ou par document, et de choisir le modèle.
 
 ## Structure
 
@@ -100,7 +100,8 @@ neurolex-rag/
 │   ├── embedding/      #   étape 3 : découpage en passages, vectorisation, comparaison
 │   ├── retrieval/      #   étape 4 : base vectorielle Chroma, indexation, évaluation
 │   ├── rag/            #   étape 5 : LLM local, pipeline RAG, évaluation des réponses
-│   └── api/            #   étapes 4 à 6 : API REST FastAPI
+│   ├── api/            #   étapes 4 à 6 : API REST FastAPI
+│   └── web/            #   étape 6 : interface web (HTML, CSS, JavaScript)
 ├── docs/rapport.md     # rapport de projet
 ├── data/raw/           # documents bruts (non versionnés)
 ├── data/clean/         # un JSON par document nettoyé (non versionné)
@@ -121,8 +122,8 @@ neurolex-rag/
 - [x] Étape 2 : parsing et prétraitement
 - [x] Étape 3 : chunking et embeddings
 - [x] Étape 4 : base vectorielle et API REST
-- [ ] Étape 5 : recherche sémantique et RAG
-- [ ] Étape 6 : interface web
+- [x] Étape 5 : recherche sémantique et RAG
+- [x] Étape 6 : interface web
 - [ ] Étape 7 : dataviz
 - [ ] Étape 8 : finalisation
 

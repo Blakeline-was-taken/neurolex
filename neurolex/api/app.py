@@ -10,17 +10,25 @@ Routes :
 - GET  /stats  : contenu de la base (nombre de passages, répartition, modèle)
 - POST /search : passages les plus proches d'une question, avec leurs sources
 - POST /chat   : réponse rédigée par le LLM local à partir des passages, avec les sources citées (étape 5)
+- GET  /models : modèles installés dans Ollama, et modèle par défaut (étape 6)
+- GET  /       : interface web (étape 6), dont les fichiers sont servis sous /web/
 """
 
 import time
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from neurolex.rag import llm
 from neurolex.rag.pipeline import answer_question
 from neurolex.retrieval.store import StoreNotIndexedError, VectorStore
 
+
+# Dossier de l'interface web (neurolex/web/)
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 # Une seule instance de la base car on ne charge le modèle d'embedding qu'une fois
 store = VectorStore()
@@ -39,6 +47,9 @@ app = FastAPI(
     description="Recherche sémantique dans un corpus sur les énergies renouvelables en France.",
     lifespan=lifespan,
 )
+
+# Les fichiers de l'interface (HTML, CSS, JavaScript) sont servis tels quels sous /web/ (/web/app.js, /web/style.css, ...)
+app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +105,12 @@ class ChatRequest(BaseModel):
 
 
 class ChatPassage(Passage):
-    number: int = Field(description="Numéro du passage dans le prompt, c'est lui que la réponse cite entre crochets")
+    number: int = Field(description="Numéro du passage dans le prompt")
+
+
+class ModelsResponse(BaseModel):
+    default: str = Field(description="Modèle utilisé quand la requête n'en précise pas")
+    installed: list[str] = Field(description="Modèles installés dans Ollama")
 
 
 class ChatResponse(BaseModel):
@@ -170,3 +186,20 @@ def chat(request: ChatRequest):
         raise HTTPException(status_code=503, detail=str(error))
 
     return ChatResponse(**result)
+
+
+@app.get("/models", response_model=ModelsResponse)
+def models():
+    """Modèles installés dans Ollama, pour le choix du modèle dans l'interface."""
+    try:
+        installed = llm.installed_models()
+    except llm.LLMError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+
+    return ModelsResponse(default=llm.DEFAULT_MODEL, installed=installed)
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    """Page d'accueil : l'interface web. Elle n'apparaît pas dans la documentation de /docs, ce n'est pas une route de l'API."""
+    return FileResponse(WEB_DIR / "index.html")
