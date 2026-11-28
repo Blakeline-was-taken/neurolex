@@ -162,7 +162,7 @@ def stats():
         return store.stats()
     except StoreNotIndexedError as error:
         # 409 Conflict : la requête est valide, mais l'état du serveur ne permet pas d'y répondre
-        raise HTTPException(status_code=409, detail=str(error))
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @app.post("/search", response_model=SearchResponse)
@@ -171,7 +171,7 @@ def search(request: SearchRequest):
     try:
         passages = store.search(request.question, k=request.k, sector=request.sector, source=request.source)
     except StoreNotIndexedError as error:
-        raise HTTPException(status_code=409, detail=str(error))
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
     return SearchResponse(question=request.question, passages=passages)
 
@@ -189,10 +189,10 @@ def chat(request: ChatRequest):
             model=request.model,
         )
     except StoreNotIndexedError as error:
-        raise HTTPException(status_code=409, detail=str(error))
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except llm.LLMError as error:
         # 503 Service Unavailable, le service dont dépend la route (Ollama) n'est pas disponible
-        raise HTTPException(status_code=503, detail=str(error))
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
     return ChatResponse(**result)
 
@@ -203,7 +203,7 @@ def models():
     try:
         installed = llm.installed_models()
     except llm.LLMError as error:
-        raise HTTPException(status_code=503, detail=str(error))
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
     return ModelsResponse(default=llm.DEFAULT_MODEL, installed=installed)
 
@@ -226,6 +226,6 @@ def analytics():
         try:
             indicators_cache = compute_indicators()
         except FileNotFoundError as error:
-            raise HTTPException(status_code=409, detail=str(error))
+            raise HTTPException(status_code=409, detail=str(error)) from error
 
     return indicators_cache

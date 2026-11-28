@@ -13,8 +13,9 @@ Ce rapport décrit, étape par étape, ce qui a été construit et pourquoi chaq
 5. [Étape 5 : recherche sémantique et RAG](#étape-5--recherche-sémantique-et-rag)
 6. [Étape 6 : interface web](#étape-6--interface-web)
 7. [Étape 7 : module de dataviz](#étape-7--module-de-dataviz)
-8. Fonctionnement du système complet (à venir)
-9. Évaluation et limites (à venir)
+8. [Étape 8 : finalisation](#étape-8--finalisation)
+9. [Fonctionnement du système complet](#fonctionnement-du-système-complet)
+10. [Évaluation et limites](#évaluation-et-limites)
 
 ## Étape 1 : Cadrage, corpus et stratégie d'ingestion
 
@@ -31,7 +32,7 @@ Ce rapport décrit, étape par étape, ce qui a été construit et pourquoi chaq
 
 > Les énergies renouvelables en France : état du parc et de la production (données 2024) et objectifs fixés par la troisième programmation pluriannuelle de l'énergie (PPE 3, horizon 2030-2035).
 
-On exclus de ce corpus les énergies non renouvelables (nucléaire, fossiles), sauf quand un document les cite pour comparaison. On ne parlera aussi que de la France, et pas des autres pays. Enfin, on se concentrera plutôt sur la situation récente (données 2024, parfois 2023) et sur les objectifs de la PPE 3, le tout afin d'éviter d'avoir un sujet trop large.
+On exclut de ce corpus les énergies non renouvelables (nucléaire, fossiles), sauf quand un document les cite pour comparaison. On se limite aussi à la France, sans parler des autres pays. Enfin, on se concentrera plutôt sur la situation récente (données 2024, parfois 2023) et sur les objectifs de la PPE 3, le tout afin d'éviter d'avoir un sujet trop large.
 
 ### 1.3 Constitution du corpus
 
@@ -39,11 +40,10 @@ On exclus de ce corpus les énergies non renouvelables (nucléaire, fossiles), s
 
 Chaque document a été retenu s'il remplissait les quatre conditions suivantes :
 
-1. **Fiable** : Un éditeur identifiable, de préférence public (ministère, SDES, Autorité environnementale) ou acteur de référence du secteur (RTE, Syndicat des énergies
-   renouvelables). Wikipédia est utilisée pour les articles de synthèse sur des installations précises.
-2. **Lien direct et stable** : L'URL pointe vers le document lui-même, pas vers une page qui contient le lien, permettant ainsi d'automatiser le téléchargement.
-3. **Texte extractible** : Pas de PDF scanné, bien sûr. Le texte doit pouvoir être lu par le modèle.
-4. **Pertinent** : Chaque document concerne au moins une filière renouvelable en France ou la politique qui l'encadre.
+1. **Fiable** : un éditeur identifiable, de préférence public (ministère, SDES, Autorité environnementale) ou acteur de référence du secteur (RTE, Syndicat des énergies renouvelables). Wikipédia est utilisée pour les articles de synthèse sur des installations précises.
+2. **Lien direct et stable** : l'URL pointe vers le document lui-même, pas vers une page qui contient le lien, permettant ainsi d'automatiser le téléchargement.
+3. **Texte extractible** : pas de PDF scanné, bien sûr. Le texte doit pouvoir être lu par le modèle.
+4. **Pertinent** : chaque document concerne au moins une filière renouvelable en France ou la politique qui l'encadre.
 
 #### Composition
 
@@ -79,10 +79,10 @@ On peut trouver plusieurs types de documents dans le corpus :
 #### Choix particuliers
 
 **Pourquoi des DOCX de consultations publiques ?**
-Les documents Word publiés directement sur Internet sont rares. Les institutions publient presque tout en PDF. Bien que j'aurai pu convertir certains pdf en docx moi-même, il se trouve que le site des consultations publiques du ministère est une exception : les projets de textes y sont souvent publiés en `.docx`. Ces trois documents sont de vrais fichiers Word, pas des conversions faites par moi, ce qui est un plus.
+Les documents Word publiés directement sur Internet sont rares, car les institutions publient presque tout en PDF. J'aurais pu convertir moi-même certains PDF en DOCX, mais le site des consultations publiques du ministère fait exception. Les projets de textes y sont souvent publiés en `.docx`. Ces trois documents sont donc de vrais fichiers Word, et non des conversions faites par moi, ce qui est un plus.
 
 **Pourquoi du wikitexte pour les TXT ?**
-C'était le moyen le plus simple d'avoir des fichiers textes sans avoir à faire de conversion. Wikipédia fournit le texte source de chaque article en texte brut si on ajoute `action=raw` à l'url. Ça nous permets d'avoir un fichier texte servi par l'éditeur, comme pour les autres formats. Il contient la syntaxe wiki, mais c'est un détail que je pourrais nettoyer à l'étape 2.
+C'était le moyen le plus simple d'avoir des fichiers texte sans faire de conversion. Wikipédia fournit le texte source de chaque article en texte brut si on ajoute `action=raw` à l'URL. Cela nous permet d'avoir un fichier texte servi par l'éditeur, comme pour les autres formats. Il contient la syntaxe wiki, mais c'est un détail que je pourrai nettoyer à l'étape 2.
 
 **Pourquoi le projet de PPE 3 et pas le texte final ?**
 La PPE 3 a été adoptée par le décret n°2026-76 du 12 février 2026. Le document consolidé est publié sur Légifrance, mais je n'en ai pas trouvé de lien direct stable vers un fichier. Le corpus contient donc la version soumise à consultation en mars 2025, plus le document qui récapitule les changements apportés après la concertation.
@@ -105,7 +105,7 @@ Pour ce projet, aucune de ces conditions ne pose problème. Les documents sont t
 
 #### Pourquoi ne pas versionner les documents ?
 
-En dehors du problème assez évident du poids, c'est aussi plus simple pour éviter les problèmes de droits. Pointer vers la source officielle évite de les redistribuer. De plus, faire ainsi nous permets de garantir une meilleure traçabilité, car `sources.csv` se doit de donner le bon lien pour que le document associé puisse être extrait. C'est donc pratique pour savoir d'où vient chaque document, quand il a été consulté et sous quelle licence.
+En dehors du problème assez évident du poids, c'est aussi plus simple pour éviter les problèmes de droits. Pointer vers la source officielle évite de les redistribuer. De plus, cela nous permet de garantir une meilleure traçabilité, car `sources.csv` se doit de donner le bon lien pour que le document associé puisse être extrait. C'est donc pratique pour savoir d'où vient chaque document, quand il a été consulté et sous quelle licence.
 
 #### `sources.csv` : la référence du corpus
 
@@ -123,7 +123,7 @@ Une ligne par document, avec 8 colonnes :
 
 #### Le script `neurolex/corpus/download.py`
 
-Commande : `python -m neurolex.corpus.download`. Il lit et valide `sources.csv`, télécharge les documents manquants, vérifie le contenu et mets à jour `corpus.lock.json` avec l'empreinte SHA-256, la taille et la date de chaque document.
+Commande : `python -m neurolex.corpus.download`. Il lit et valide `sources.csv`, télécharge les documents manquants, vérifie le contenu et met à jour `corpus.lock.json` avec l'empreinte SHA-256, la taille et la date de chaque document.
 
 Choix techniques et justifications :
 
@@ -135,10 +135,10 @@ Choix techniques et justifications :
   - `truststore` : utiliser le magasin de certificats du système pour vérifier les connexions HTTPS
 
 **Pourquoi détecter le format par le contenu et non par l'extension ou l'en-tête HTTP ?**
-Un lien mort ou une bannière de cookies renvoie souvent une page HTML avec un code 200. Sans ce contrôle un pdf pourrait en réalité contenir une page d'erreur, et le problème n'apparaîtrait qu'à l'étape 2.
+Un lien mort ou une bannière de cookies renvoie souvent une page HTML avec un code 200. Sans ce contrôle, un fichier `.pdf` pourrait en réalité contenir une page d'erreur, et le problème n'apparaîtrait qu'à l'étape 2.
 
 **Nouvelles tentatives pour les erreurs passagères ?**
-Certaines erreurs que l'on peut recevoir (HTTP 429, 500, 502, 503, 504, coupures réseau) sont passagères et peuvent généralement être contournées en ré-essayant simplement le téléchargement.
+Certaines erreurs que l'on peut recevoir (HTTP 429, 500, 502, 503, 504, coupures réseau) sont passagères et peuvent généralement être contournées en réessayant simplement le téléchargement.
 
 **Pourquoi 4 téléchargements en parallèle ?**
 Parce que c'est nettement plus rapide qu'en séquentiel, sans surcharger les serveurs. Le script s'identifie avec un `User-Agent` explicite, comme Wikipédia le demande.
@@ -162,7 +162,7 @@ Commande : `python -m neurolex.corpus.check`. Le script vérifie :
 | empreinte identique à celle de `corpus.lock.json` | avertissement |
 | aucun fichier de `data/raw/` absent de `sources.csv` | avertissement |
 
-Le seuil de 200 mots nous permets de repérer les PDF scannés et les pages web générées en JavaScript dont le HTML téléchargé est presque vide. L'extraction de texte utilisée ici est volontairement simple (`pypdf` pour les PDF, la bibliothèque standard pour le reste). Elle sert seulement au contrôle. Le vrai parsing, plus soigné, est l'objet de l'étape 2.
+Le seuil de 200 mots permet de repérer les PDF scannés et les pages web générées en JavaScript dont le HTML téléchargé est presque vide. L'extraction de texte utilisée ici est volontairement simple (`pypdf` pour les PDF, la bibliothèque standard pour le reste). Elle sert seulement au contrôle. Le vrai parsing, plus soigné, est l'objet de l'étape 2.
 
 ### 1.6 Questions de validation
 
@@ -204,13 +204,16 @@ neurolex-rag/
 │   │   └── indicators.py    #     indicateurs sur le corpus
 │   ├── api/                 #   étapes 4 à 7
 │   │   └── app.py           #     API REST FastAPI
-│   └── web/                 #   étapes 6 et 7 : interface web, servie par l'API
-│       ├── index.html       #     structure de la page
-│       ├── style.css        #     apparence
-│       ├── app.js           #     conversation : appels à l'API et affichage
-│       ├── charts.js        #     fonctions de dessin des graphiques (SVG)
-│       └── analysis.js      #     onglet Analyse
+│   ├── web/                 #   étapes 6 et 7 : interface web, servie par l'API
+│   │   ├── index.html       #     structure de la page
+│   │   ├── style.css        #     apparence
+│   │   ├── app.js           #     conversation : appels à l'API et affichage
+│   │   ├── charts.js        #     fonctions de dessin des graphiques (SVG)
+│   │   └── analysis.js      #     onglet Analyse
+│   └── recette.py           #   étape 8 : recette de bout en bout
+├── tests/                   # étape 8 : tests automatiques (pytest)
 ├── docs/rapport.md          # rapport de projet (ce document)
+├── docs/demo.md             # scénario de démonstration
 ├── data/raw/                # documents bruts (étape 1)
 ├── data/clean/              # textes nettoyés, un JSON par document (étape 2)
 ├── data/vectors/            # passages et vecteurs (étape 3)
@@ -221,7 +224,9 @@ neurolex-rag/
 ├── corpus.lock.json         # empreintes
 ├── questions.csv            # questions de validation (lues par les scripts)
 ├── questions.md             # les mêmes questions, en version lisible
-├── requirements.txt         # librairies requises à l'exécution du code
+├── requirements.txt         # bibliothèques nécessaires à l'exécution du code
+├── requirements-dev.txt     # bibliothèques supplémentaires pour les tests (étape 8)
+├── pytest.ini               # configuration des tests (étape 8)
 └── .gitignore               # ignore les pycache et surtout les données (tout le dossier data/)
 ```
 
@@ -237,32 +242,32 @@ Transformer les 25 documents bruts de `data/raw/` dans 4 formats différents en 
 
 Commande : `python -m neurolex.preprocessing.parse`. Pour chaque document, le script suit 4 étapes :
 
-1. **Lecture** : On a un lecteur par format (`read_pdf`, `read_html`, `read_docx`, `read_txt`) qui nous sert à extraire le texte du document.
-2. **Filtrage** : On retire tout ce qui n'est pas du contenu (en-têtes de page, menus, références...).
-3. **Normalisation** : On utilise une fonction `clean()`, commune à tous les formats, qui normalise la sortie pour produire un résultat lisible par le modèle.
-4. **Export** : On sort un fichier JSON par document dans `data/clean/`.
+1. **Lecture** : on a un lecteur par format (`read_pdf`, `read_html`, `read_docx`, `read_txt`) qui nous sert à extraire le texte du document.
+2. **Filtrage** : on retire tout ce qui n'est pas du contenu (en-têtes de page, menus, références...).
+3. **Normalisation** : on utilise une fonction `clean()`, commune à tous les formats, qui normalise la sortie pour produire un résultat lisible par le modèle.
+4. **Export** : on écrit un fichier JSON par document dans `data/clean/`.
 
 Les fichiers de `data/raw/` ne sont jamais modifiés.
 
 ### 2.2 Les PDF
 
-Le sujet propose pdfplumber ou PyPDF comme librairies pour extraire le texte des fichiers pdf. Je les ai comparés sur la page 6 du Panorama de l'électricité renouvelable, qui est mise en page sur deux colonnes.
+Le sujet propose pdfplumber ou PyPDF comme bibliothèques pour extraire le texte des fichiers PDF. Je les ai comparés sur la page 6 du Panorama de l'électricité renouvelable, qui est mise en page sur deux colonnes.
 
-**pdfplumber** lit la page ligne par ligne, d'un bord à l'autre, et mélange donc les deux colonnes. Ça donne quelque chose comme :
+**pdfplumber** lit la page ligne par ligne, d'un bord à l'autre, et mélange donc les deux colonnes. Cela donne quelque chose comme :
 > "Évolutions de la programmation à mettre en place pour accueillir la production renouvelable, pluriannuelle de l'énergie ainsi que la quote-part associée, qui est payée par l'ensemble"
 
 **pypdf** suit l'ordre dans lequel le texte a été écrit dans le fichier, qui respecte ici les colonnes :
 > "Évolutions de la programmation pluriannuelle de l'énergie Le Gouvernement a ouvert la concertation préalable au public sur la 3e Stratégie nationale bas-carbone [...]"
 
-Pour des raisons évidentes j'ai préféré choisir pypdf. Il laisse quelques défauts d'espacement ("d ’action", "macro -économiques"), mais rien qui ne soit pas facilement corrigeable par expressions régulières.
+Pour des raisons évidentes, j'ai choisi pypdf. Il laisse quelques défauts d'espacement ("d ’action", "macro -économiques"), mais ils se corrigent facilement avec des expressions régulières.
 
-Pour ce qui est du filtrage propre aux PDF, on commence par retirer les lignes d'En-têtes et de pieds de pages. Ensuite on retire les lignes de numéros de page, et enfin les lignes de sommaire. 
+Pour ce qui est du filtrage propre aux PDF, on commence par retirer les en-têtes et les pieds de page. Ensuite, on retire les numéros de page, et enfin les lignes de sommaire.
 
-Le texte est gardé page par page dans le JSON (champ `pages`). Ça permettra de citer la page exacte d'un PDF dans les réponses.
+Le texte est gardé page par page dans le JSON (champ `pages`). Cela permettra de citer la page exacte d'un PDF dans les réponses.
 
 ### 2.3 Les HTML
 
-Le sujet propose BeautifulSoup ou trafilatura. Trafilatura devine automatiquement le contenu principal d'une page, ce qui est pratique sur des sites inconnus, mais notre corpus ne vient que de 3 sites, dont on connaît la structure.  BeautifulSoup, lui, peut conserver les tableaux, qui contiennent beaucoup de chiffres (production hydraulique par année sur Wikipédia, par exemple). J'ai donc préféré opter pour celle-là.
+Le sujet propose BeautifulSoup ou trafilatura. Trafilatura devine automatiquement le contenu principal d'une page, ce qui est pratique sur des sites inconnus, mais notre corpus ne vient que de 3 sites, dont on connaît la structure. BeautifulSoup, lui, peut conserver les tableaux, qui contiennent beaucoup de chiffres (production hydraulique par année sur Wikipédia, par exemple). J'ai donc choisi BeautifulSoup.
 
 Pour chaque site, on part du conteneur du contenu principal :
 
@@ -272,19 +277,19 @@ Pour chaque site, on part du conteneur du contenu principal :
 | ecologie.gouv.fr | `div.node--view-mode-full` | fil d'Ariane, boutons de partage, fenêtre "Paramètres d'affichage" |
 | SDES | `article.full` | sections "Publications associées", "Mots clés", "Partager cet article" |
 
-L'arbre HTML est ensuite converti en blocs Markdown. (titres `<h2>` marqués `## `, paragraphes `<p>`, éléments de liste `<li>` marqués `- `, tableaux transformés en cellules séparées par ` | `, etc).
+L'arbre HTML est ensuite converti en blocs Markdown (titres `<h2>` marqués `## `, paragraphes `<p>`, éléments de liste `<li>` marqués `- `, tableaux transformés en cellules séparées par ` | `, etc.).
 
 ### 2.4 Les DOCX
 
-Les paragraphes et les tableaux sont lus dans l'ordre du document. Comme pour HTML, le style Word de chaque paragraphe est transformé en blocs Markdown. ("Heading" devient un titre `## `, "List Paragraph" devient un élément de liste `- `, etc.)
+Les paragraphes et les tableaux sont lus dans l'ordre du document. Comme pour HTML, le style Word de chaque paragraphe est transformé en blocs Markdown ("Heading" devient un titre `## `, "List Paragraph" devient un élément de liste `- `, etc.).
 
 Les lignes sans aucune lettre ni chiffre ("--", "***", utilisées comme séparateurs) sont retirées par `clean()`.
 
-Dans un tableau, une cellule fusionnée sur plusieurs colonnes est renvoyée par python-docx une fois par colonne. On ne la garde qu'une fois, sinon son texte serait répété. Ce défaut n'a été repéré qu'à l'étape 7.
+*Bug rencontré pendant le développement : Dans un tableau, une cellule fusionnée sur plusieurs colonnes est renvoyée par python-docx une fois par colonne. On ne la garde qu'une fois, sinon son texte serait répété. Ce défaut n'a été repéré qu'à l'étape 7.*
 
 ### 2.5 Les TXT
 
-Les 4 fichiers TXT sont du wikitexte brut, il fallait donc retirer la syntaxe wiki sans perdre le contenu, ce qui a prouvé être bien plus difficile que ce que j'avais imaginé. Wikipédia écrit beaucoup de chiffres à l'intérieur de "modèles" `{{...}}` :
+Les 4 fichiers TXT sont du wikitexte brut, il fallait donc retirer la syntaxe wiki sans perdre le contenu, ce qui s'est révélé bien plus difficile que je ne l'imaginais. Wikipédia écrit beaucoup de chiffres à l'intérieur de "modèles" `{{...}}` :
 
 | Modèle | Occurrences | Exemple | Résultat |
 |---|---:|---|---|
@@ -295,7 +300,7 @@ Les 4 fichiers TXT sont du wikitexte brut, il fallait donc retirer la syntaxe wi
 
 Un nettoyage naïf qui supprime tous les modèles effacerait des centaines de chiffres. C'est pourquoi je n'ai pas utilisé la bibliothèque `mwparserfromhell`. Sa fonction de nettoyage (`strip_code`) supprime les modèles, ce qui aurait posé des problèmes.
 
-Il a fallu écrire un lecteur capable de convertir donc les modèles porteurs de contenu et supprimer les autres (infobox, références, liens vers des sources, bandeaux, etc.). Les modèles et les liens peuvent s'imbriquer, comme dans `{{nombre|240|[[watt|MW]]}}`. Le script traite donc toujours l'élément le plus intérieur d'abord, et recommence jusqu'à ce qu'il n'en reste plus.
+Il a donc fallu écrire un lecteur capable de convertir les modèles porteurs de contenu et de supprimer les autres (infobox, références, liens vers des sources, bandeaux, etc.). Les modèles et les liens peuvent s'imbriquer, comme dans `{{nombre|240|[[watt|MW]]}}`. Le script traite donc toujours l'élément le plus intérieur d'abord, et recommence jusqu'à ce qu'il n'en reste plus.
 
 Le reste est plus simple :
 - les liens `[[cible|texte]]` deviennent "texte" ;
@@ -323,13 +328,13 @@ Toutes les sorties passent par la même fonction, qui applique ces règles dans 
 
 Pour la dernière règle, une ligne est rattachée à la précédente sauf si la précédente se termine par une ponctuation de fin de phrase ou si la ligne est un titre, un élément de liste ou une rangée de tableau.
 
-On conserve les sauts de paragraphe et les titres, comme ça l'étape 3 pourra découper le texte en respectant les paragraphes et les sections au lieu de couper au milieu d'une phrase.
+On conserve les sauts de paragraphe et les titres, pour que l'étape 3 puisse découper le texte en respectant les paragraphes et les sections au lieu de couper au milieu d'une phrase.
 
 *Bug rencontré pendant le développement : les puces Wingdings sont des caractères Unicode "privés", invisibles dans un éditeur. En copiant le code, ils ont été perdus et la table de remplacement contenait une chaîne vide. Or `texte.replace("", "-")` insère un tiret entre **chaque** caractère ("-L-u-s-i-n-e-"). Ces caractères sont désormais écrits avec leur code (`"\uf0a7"`) plutôt que tels quels. Le piège s'est d'ailleurs reproduit plus tard : l'outil d'édition utilisé pendant le projet reconvertissait automatiquement ces codes en caractères invisibles. Le code a été vérifié et corrigé lors de la réorganisation de l'étape 4.*
 
 ### 2.7 Format de sortie
 
-Un fichier JSON par document, qui garde le même nom que le fichier d'origine. J'ai choisi JSON parce qu'il est très utile pour implémenter des métadonnées et que c'est simple à lire avec Python, ce qui devrait m'éviter des migraines aux étapes suivantes.
+Un fichier JSON par document, qui garde le même nom que le fichier d'origine. J'ai choisi JSON parce qu'il permet de stocker facilement des métadonnées et qu'il est simple à lire avec Python, ce qui devrait m'éviter des migraines aux étapes suivantes.
 
 ```json
 {
@@ -355,7 +360,7 @@ Les métadonnées viennent de `sources.csv`. Le champ `pages` n'existe que pour 
 
 À la fin du traitement, le script affiche le nombre de mots de chaque document et signale ceux qui en ont moins de 200.
 
-Mais surtout, il vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé de son document (colonnes `excerpt` et `sources` de `questions.csv`, fonction `check_answers()`). Si une règle de nettoyage casse "240 MW" ou "15,8 %", par exemple, on le détecte tout de suite sans attendre de s'en rendre compte à l'étape 8.
+Mais surtout, il vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé de son document (colonnes `excerpt` et `sources` de `questions.csv`, fonction `check_answers()`). Si une règle de nettoyage casse "240 MW" ou "15,8 %", par exemple, on le détecte tout de suite, au lieu de s'en rendre compte à l'étape 8.
 
 Résultat : 25 documents traités, 0 erreur, et les 10 réponses sont présentes dans le texte nettoyé de leur document.
 
@@ -380,16 +385,16 @@ Le corpus nettoyé compte au total environ 245 000 mots, dont plus d'un tiers po
 
 On note quand même quelques limites sur notre façon d'extraire les informations des documents.
 
-- **Infographies** : On perds totalement les infographies. Les seules choses que l'on arrive à extraire sont les chiffres, mais sans leur mise en page ils sont difficiles à rattacher à leur libellé.
-- **Défauts de pypdf non corrigés** : J'ai dit plus tôt que les quelques espaces au milieu des mots seraient simples à corriger, mais il faut faire attention à ne pas casser des nombres légitimes comme "2 577".
-- **Notes de bas de page des PDF** : leur numéro reste parfois collé au mot ("dossier13"). C'est pas très grave mais ça me semble important de le noter.
-- **Tableaux wiki** (`{| ... |}`) : On les retire totalement des fichiers TXT. Mais comme un seul tableau était concerné dans le corpus, je me suis dit que ça ne valait pas la peine de corriger ce défaut.
+- **Infographies** : on perd totalement les infographies. Les seules choses que l'on arrive à extraire sont les chiffres, mais sans leur mise en page ils sont difficiles à rattacher à leur libellé.
+- **Défauts de pypdf non corrigés** : j'ai dit plus tôt que les quelques espaces au milieu des mots seraient simples à corriger, mais il faut faire attention à ne pas casser des nombres légitimes comme "2 577".
+- **Notes de bas de page des PDF** : leur numéro reste parfois collé au mot ("dossier13"). Ce n'est pas très grave, mais il me semble important de le noter.
+- **Tableaux wiki** (`{| ... |}`) : on les retire totalement des fichiers TXT. Mais comme un seul tableau était concerné dans le corpus, je me suis dit que cela ne valait pas la peine de corriger ce défaut.
 
 ## Étape 3 : chunking et vectorisation
 
 ### 3.1 Objectif de l'étape
 
-Découper les 25 textes nettoyés en passages de taille contrôlée, puis transformer chaque passage en vecteur avec un modèle d'embedding exécuté en local. C'est ces vecteurs qui vont nous permettre de faire de la recherche sémantique. L'idée ça va être de vectoriser les questions de la même façon, et ensuite de chercher les passages dont le vecteur est le plus proche.
+Découper les 25 textes nettoyés en passages de taille contrôlée, puis transformer chaque passage en vecteur avec un modèle d'embedding exécuté en local. Ce sont ces vecteurs qui vont nous permettre de faire de la recherche sémantique. L'idée est de vectoriser les questions de la même façon, et ensuite de chercher les passages dont le vecteur est le plus proche.
 
 Deux nouvelles commandes :
 - `python -m neurolex.embedding.compare` compare plusieurs tailles de passages et plusieurs modèles sur les 10 questions de validation
@@ -399,15 +404,15 @@ Deux nouvelles commandes :
 
 Le découpage est écrit à la main dans `chunk.py`, sans utiliser LangChain ni LlamaIndex comme le préconisait l'énoncé. Le principe est le même que leurs découpeurs récursifs (paragraphes, puis phrases), mais j'ai préféré en faire un moi-même pour plusieurs raisons.
 
-Déjà parce qu'en faire un moi-même me permets d'apprendre et de comprendre comment ces découpeurs fonctionnent. Mais aussi parce que le découpeur utilisé ici avait besoin de deux choses que ceux de LangChain ou LlamaIndex ne proposaient pas, à savoir garder la page de chaque passage PDF et le titre de section de chaque passage.
+D'abord parce qu'en écrire un moi-même me permet d'apprendre et de comprendre comment ces découpeurs fonctionnent. Mais aussi parce que le découpeur utilisé ici avait besoin de deux choses que ceux de LangChain ou LlamaIndex ne proposaient pas, à savoir garder la page de chaque passage PDF et le titre de section de chaque passage.
 
-Voici les règles que j'ai implémenté dans de découpeur :
-1. **On ne coupe jamais au milieu d'une phrase.** Le texte est découpé en paragraphes, puis en phrases. On détecte la fin d'une phrase en cherchant une ponctuation forte suivie d'une majuscule, d'un chiffre ou d'un guillemet. Ça évite de couper dans "art. L. 321-1" ou "15,8 %" par exemple. Les phrases sont ensuite regroupées jusqu'à la taille visée.
-2. **Chevauchement.** Chaque passage commence par la fin du précédent. On préfère faire ça plutôt qu'un chevauchement par phrases entières car ce dernier donnait des chevauchements presques toujours vides. La plupart des phrases du corpus dépassent 100 caractères, et ne rentraient donc jamais dans la limite. Avec la reprise de la fin de phrase, presque toutes les paires se chevauchent, et une information à cheval sur deux passages reste ainsi lisible en entier dans au moins l'un des deux.
+Voici les règles que j'ai implémentées dans ce découpeur :
+1. **On ne coupe jamais au milieu d'une phrase.** Le texte est découpé en paragraphes, puis en phrases. On détecte la fin d'une phrase en cherchant une ponctuation forte suivie d'une majuscule, d'un chiffre ou d'un guillemet. Cela évite de couper dans "art. L. 321-1" ou "15,8 %" par exemple. Les phrases sont ensuite regroupées jusqu'à la taille visée.
+2. **Chevauchement.** Chaque passage commence par la fin du précédent. On a préféré cette solution à un chevauchement par phrases entières, car ce dernier donnait des chevauchements presque toujours vides. La plupart des phrases du corpus dépassent 100 caractères, et ne rentraient donc jamais dans la limite. Avec la reprise de la fin de phrase, presque toutes les paires se chevauchent, et une information à cheval sur deux passages reste ainsi lisible en entier dans au moins l'un des deux.
 3. **Un passage ne mélange jamais deux sections.** Un titre `## ` ferme le passage en cours, et chaque passage retient le titre de sa section.
-4. **Les PDF sont découpés en continu.** Dans l'étape 2 nous avions découpé les pdf page par page. J'ai préféré revenir sur cette décision, car le découpage page par page coupait les phrases à cheval sur deux pages. On obtenait des passages comme "hydroélectriques." ou "réindustrialisation de la France.", sans aucun sens seuls. 
+4. **Les PDF sont découpés en continu.** À l'étape 2, nous avions découpé les PDF page par page. J'ai préféré revenir sur cette décision, car le découpage page par page coupait les phrases à cheval sur deux pages. On obtenait des passages comme "hydroélectriques." ou "réindustrialisation de la France.", sans aucun sens seuls. 
 On va donc préférer un découpage continu. Chaque phrase garde le numéro de sa page, et un passage retient la page de sa première phrase. On fait aussi attention à recoller les phrases coupées par un saut de page. Si une page se termine sans ponctuation finale et que la suivante commence par une minuscule, les deux morceaux sont réunis.
-5. **Les passages de moins de 4 mots sont retirés.** C'est généralement des restes de mise en page ("4.1.", "Figure 10.", "Sommaire") qui n'ont pas été supprimés par l'étape de nettoyage.
+5. **Les passages de moins de 4 mots sont retirés.** Ce sont généralement des restes de mise en page ("4.1.", "Figure 10.", "Sommaire") qui n'ont pas été supprimés par l'étape de nettoyage.
 
 ### 3.3 Ajouter le contexte au passage vectorisé
 
@@ -433,31 +438,31 @@ Notre corpus étant en français, le modèle `all-MiniLM-L6-v2` proposé par le 
 | `multilingual-e5-small` | 118 M | 384 | 512 tokens | Multilingue, préfixes `query:` et `passage:` requis |
 | `bge-m3` | 568 M | 1024 | 8192 tokens | Très précis, mais 5 fois plus lourd et lent |
 
-* **Paramètres :** nombre de poids appris (118 M prends environ 470 Mo de place). Plus il y en a, plus le modèle est fin mais lent.
+* **Paramètres :** nombre de poids appris (118 M de paramètres occupent environ 470 Mo). Plus il y en a, plus le modèle est fin mais lent.
 * **Dimensions :** taille du vecteur résumant le sens du texte (384 nombres). Plus il est grand, plus la représentation est précise, mais plus la recherche est lourde.
-* **Longueur maximale :** capacité de lecture en *tokens*. Les tokens sont le résultat du découpage des mots, des "unités de sous-mots" en somme. 1 token prends environ 3 à 4 caractères en français.
+* **Longueur maximale :** capacité de lecture en *tokens*. Les tokens sont le résultat du découpage des mots, des "unités de sous-mots" en somme. Un token représente environ 3 à 4 caractères en français.
 
-On va retenir les deux modèles multilingues, ils ont la même taille et les mêmes dimensions, comme ça la comparaison porte uniquement sur leur qualité. On garde `bge-m3` comme option de secours, sa lenteur sur ordinateur portable le rend impraticable pour tester 4 découpages du corpus.
+On retient les deux modèles multilingues. Ils ont la même taille et les mêmes dimensions, si bien que la comparaison porte uniquement sur leur qualité. On garde `bge-m3` comme option de secours, car sa lenteur sur ordinateur portable le rend impraticable pour tester 4 découpages du corpus.
 
 **Points d'attention :**
 
 * **Troncature :** au-delà de sa limite, un modèle ignore silencieusement la fin du texte. Avec 128 tokens (~500 caractères), MiniLM coupe les passages longs, le script mesure donc le taux de troncature.
-* **Préfixes e5 :** `multilingual-e5-small` exige `query: ` devant les questions et `passage: ` devant les documents pour rester performant. On les ajoute automatiquement avec la fonction `vectoriser()`.
+* **Préfixes e5 :** `multilingual-e5-small` exige `query: ` devant les questions et `passage: ` devant les documents pour rester performant. On les ajoute automatiquement dans la fonction `embed()`.
 * **Normalisation :** les vecteurs sont ramenés à une norme de 1, réduisant la similarité à un simple produit scalaire et accélérant les étapes 4 et 5.
 
 ### 3.5 Protocole de comparaison
 
-`compare.py` teste chaque combinaison de modèle et de taille : 2 modèles entraînés sur 4 tailles (300, 500, 800 et 1 200 caractères). Pour chaque configuration :
+`compare.py` teste chaque combinaison de modèle et de taille : 2 modèles testés sur 4 tailles (300, 500, 800 et 1 200 caractères). Pour chaque configuration :
 
 1. Le corpus est découpé et vectorisé
-2. Les 10 questions de `questions.md` sont vectorisées
+2. Les 10 questions de `questions.csv` sont vectorisées
 3. Pour chaque question, les passages sont classés par similarité, et on note le rang du premier passage pertinent. *(Un passage est pertinent s'il vient du bon document et contient la réponse attendue.)*
 
 On en ressort trois mesures :
 
-- **Hit@1** : Part des questions dont le premier résultat est pertinent.
-- **Hit@5** : Part des questions ayant au moins un passage pertinent dans le top 5. C'est la mesure la plus importante pour nous, car le RAG de l'étape 5 donnera plusieurs passages au LLM, pas un seul.
-- **MRR** (mean reciprocal rank) : Mesure la position du premier passage pertinent en faisant la moyenne de $1/\text{rang}$ sur toutes les questions (1 s'il est toujours 1er, 0,5 s'il est 2e, 0,33 s'il est 3e, 0 s'il est absent). Le MRR permet de départager deux modèles en récompensant celui qui remonte la bonne réponse le plus haut dans le classement.
+- **Hit@1** : part des questions dont le premier résultat est pertinent.
+- **Hit@5** : part des questions ayant au moins un passage pertinent dans le top 5. C'est la mesure la plus importante pour nous, car le RAG de l'étape 5 donnera plusieurs passages au LLM, pas un seul.
+- **MRR** (mean reciprocal rank) : mesure la position du premier passage pertinent en faisant la moyenne de $1/\text{rang}$ sur toutes les questions (1 s'il est toujours 1er, 0,5 s'il est 2e, 0,33 s'il est 3e, 0 s'il est absent). Le MRR permet de départager deux modèles en récompensant celui qui remonte la bonne réponse le plus haut dans le classement.
 
 Pour que le test soit juste, j'ai d'abord vérifié que chaque réponse figure bien dans au moins un passage, pour toutes les tailles. Une question ratée vient ainsi du modèle et non du découpage.
 
@@ -489,18 +494,18 @@ La durée est celle de la vectorisation du corpus, sur un ordinateur portable sa
 
 **Analyse**
 
-- **e5-small est meilleur que le MiniLM multilingue pour toutes les tailles** : son MRR va de 0,48 à 0,55, contre 0,17 à 0,34. Cette différence s'explique par leur différence dans l'entraînement. e5 a été entraîné spécifiquement pour la recherche sémantique (associer une question à un passage qui y répond), alors que le MiniLM l'a été pour reconnaître des phrases de même sens.
-- **La troncature du MiniLM se vérifie.** 44% des passages dépassent sa limite dès 500 caractères, et plus de 90% à 800 et 1 200. Sa rapidité apparente vient de là, il calcule moins puisqu'il lit moins.
+- **e5-small est meilleur que le MiniLM multilingue pour toutes les tailles** : son MRR va de 0,48 à 0,55, contre 0,17 à 0,34. Cette différence s'explique par leur entraînement. e5 a été entraîné spécifiquement pour la recherche sémantique (associer une question à un passage qui y répond), alors que le MiniLM l'a été pour reconnaître des phrases de même sens.
+- **La troncature du MiniLM se vérifie.** 44 % des passages dépassent sa limite dès 500 caractères, et plus de 90 % à 800 et 1 200. Sa rapidité apparente vient de là : il calcule moins puisqu'il lit moins.
 - **Pour e5, la taille compte peu**. 6 à 7 questions sur 10 sont trouvées dans les 5 premiers passages, quelle que soit la taille. Avec 10 questions, un écart d'une question (10 points) n'est pas significatif.
 
 Les échecs sont surtout liés aux documents eux-mêmes :
 - Q4 tire sa réponse de l'infographie de RTE, or les chiffres sont extraits sans leur libellé.
 - Q5 est trouvée avec des passages courts mais pas longs, car le chiffre y est noyé dans un texte plus long.
-- Q6 souffre de la domination du projet de PPE 3, des dizaines de passages parlent d'objectifs de consommation et se disputent la première place.
+- Q6 souffre de la domination du projet de PPE 3. Des dizaines de passages parlent d'objectifs de consommation et se disputent la première place.
 
 **Configuration retenue**
 
-On va retenir `multilingual-e5-small`, avec des passages de 800 caractères et un chevauchement de 150. C'est elle qui obtient le meilleur MRR (0,55), le meilleur Hit@1 (à égalité) et un Hit@5 de 7/10, sans troncature. À qualité égale, elle produit 40% de passages de moins que la taille 500 (2 757 contre 4 636), ce qui rend la recherche plus rapide. Enfin, la taille reste adaptée à l'étape 5. 5 passages de 800 caractères représentent environ 4 000 caractères de contexte, ce qui reste raisonnable pour un petit LLM local.
+On va retenir `multilingual-e5-small`, avec des passages de 800 caractères et un chevauchement de 150. C'est elle qui obtient le meilleur MRR (0,55), le meilleur Hit@1 (à égalité) et un Hit@5 de 7/10, sans troncature. À qualité égale, elle produit 40 % de passages en moins que la taille 500 (2 757 contre 4 636), ce qui rend la recherche plus rapide. Enfin, la taille reste adaptée à l'étape 5. 5 passages de 800 caractères représentent environ 4 000 caractères de contexte, ce qui reste raisonnable pour un petit LLM local.
 
 ### 3.7 Volume et répartition
 
@@ -515,7 +520,7 @@ La répartition est très déséquilibrée :
 | Avis de l'Autorité environnementale sur la PPE 3 | 227 | 8 % |
 | Énergie solaire en France (Wikipédia) | 213 | 8 % |
 
-Les documents liés à la PPE 3 (le projet et l'avis de l'Ae) fournissent à eux seuls 46% des passages. Ça pose problème parce que sur une question vague, ces passages ont statistiquement plus de chances d'occuper les premières places. On en tiendra compte à l'étape 5, par exemple en limitant le nombre de passages retenus par document ou en filtrant par filière.
+Les documents liés à la PPE 3 (le projet et l'avis de l'Ae) fournissent à eux seuls 46 % des passages. Cela pose problème, parce que sur une question vague, ces passages ont statistiquement plus de chances d'occuper les premières places. On en tiendra compte à l'étape 5, par exemple en limitant le nombre de passages retenus par document ou en filtrant par filière.
 
 ### 3.8 Fichiers produits
 
@@ -552,7 +557,7 @@ Le sujet propose quatre bases. Comparées pour notre cas :
 | Qdrant | serveur dédié, à lancer avec Docker | très complet, mais un service de plus à installer et à démarrer, pour 2 757 passages seulement |
 | pgvector | extension de PostgreSQL | demande d'installer et d'administrer un serveur PostgreSQL |
 
-J'ai choisi **Chroma**. Notre volume est petit et le projet doit tourner sur un ordinateur portable sans service à démarrer. En plus de ça, le filtrage sur les métadonnées est utile pour la suite. Près de la moitié des passages viennent de documents de la filière PPE3, et pouvoir restreindre une recherche à une filière ou à un document est le moyen le plus simple de limiter cette domination.
+J'ai choisi **Chroma**. Notre volume est petit et le projet doit tourner sur un ordinateur portable sans service à démarrer. De plus, le filtrage sur les métadonnées est utile pour la suite. Près de la moitié des passages viennent de la filière "politique" (dont la PPE 3), et pouvoir restreindre une recherche à une filière ou à un document est le moyen le plus simple de limiter cette domination.
 
 La base est enregistrée dans `data/chroma/`. Comme le reste de `data/`, elle n'est pas versionnée : elle se reconstruit en une commande. Pour retrouver rapidement les vecteurs proches, Chroma utilise un index HNSW, un graphe qui relie chaque vecteur à ses voisins. La recherche est approximative (elle manque parfois un voisin), mais sur moins de 3 000 passages, l'effet est négligeable.
 
@@ -580,7 +585,7 @@ L'indexation des 2 757 passages prend quelques secondes : les vecteurs sont déj
 
 ### 4.5 Recherche
 
-Pour une question, la base renvoie les K passages les plus proches, avec leur score et leurs métadonnées. C'est là qu'il faut que je parle de trois points importants de conception :
+Pour une question, la base renvoie les K passages les plus proches, avec leur score et leurs métadonnées. Trois points de conception méritent d'être détaillés.
 
 #### Le même modèle que pour l'indexation, par construction
 
@@ -588,11 +593,11 @@ C'est le premier piège signalé par le sujet. Vectoriser les questions avec un 
 
 #### Filtres facultatifs
 
-On mets en place des filtres optionels sur la filière (`sector`) et sur le document (`source`). Ils seront utilisés à l'étape 5 pour équilibrer les sources.
+On met en place des filtres optionnels sur la filière (`sector`) et sur le document (`source`). Ils seront utilisés à l'étape 5 pour équilibrer les sources.
 
 #### Score calculé directement
 
-Chroma renvoie une "distance" dont la définition dépend d'un réglage de la base (distance cosinus, euclidienne...) et de la version de Chroma. Le score est donc recalculé à partir des vecteurs renvoyés, c'est la similarité cosinus, de -1 à 1.
+Chroma renvoie une "distance" dont la définition dépend d'un réglage de la base (distance cosinus, euclidienne...) et de la version de Chroma. Le score est donc recalculé à partir des vecteurs renvoyés : c'est la similarité cosinus, de -1 à 1.
 
 C'est là que notre astuce de l'étape 3.4 porte ses fruits. En ayant normalisé les vecteurs, ce score est simplement égal au produit scalaire des vecteurs. Plus le score est haut, plus le passage est proche de la question.
 
@@ -614,7 +619,7 @@ Exemple de requête de recherche :
 
 Choix de conception :
 - Le format des requêtes et des réponses est déclaré avec des classes Pydantic (`SearchRequest`, `Passage`...). FastAPI s'en sert pour vérifier chaque requête : une question vide ou un `k` hors de l'intervalle 1 à 50 reçoit une erreur 422 qui explique le problème. Ces classes génèrent aussi la documentation de `/docs`.
-- On signale si on trouve une base vide avec une recherche avant toute indexation, qui renvoie une erreur 409 ("la requête est valide, mais l'état du serveur ne permet pas d'y répondre") avec le message "la base est vide : lancer l'indexation".
+- Une recherche lancée avant toute indexation trouve une base vide. Elle reçoit une erreur 409 ("la requête est valide, mais l'état du serveur ne permet pas d'y répondre") avec le message "la base est vide : lancer l'indexation".
 - Le modèle d'embedding est chargé une seule fois, au démarrage du serveur, et non à chaque requête.
 
 ### 4.7 Contrôle
@@ -648,7 +653,7 @@ On peut noter quelques remarques, qui serviront à l'étape 5 :
 
 ### 5.1 Objectif de l'étape
 
-L'étape 5 est l'étape la plus importante de ce projet car c'est elle qui implémente le principe du RAG (Retrieval-Augmented Generation) : Le modèle ne puise pas dans ses connaissances, qui peuvent être fausses ou dépassées, mais dans les documents du corpus. Elle s'appuie donc sur le travail de l'étape 4, qui a trouve les passages proches d'une question. Un LLM exécuté en local rédige une réponse à partir de ces passages, et cite les passages qu'il a utilisés. 
+L'étape 5 est l'étape la plus importante de ce projet car c'est elle qui implémente le principe du RAG (Retrieval-Augmented Generation) : le modèle ne puise pas dans ses connaissances, qui peuvent être fausses ou dépassées, mais dans les documents du corpus. Elle s'appuie donc sur le travail de l'étape 4, qui trouve les passages proches d'une question. Un LLM exécuté en local rédige une réponse à partir de ces passages, et cite ceux qu'il a utilisés.
 
 Pour une question, le pipeline (`neurolex/rag/pipeline.py`) enchaîne cinq étapes :
 1. **Recherche** des passages les plus proches dans la base (étape 4).
@@ -676,7 +681,7 @@ Si Ollama n'est pas lancé ou si le modèle demandé n'est pas installé, `llm.p
 
 ### 5.3 Choix du modèle
 
-Le choix est contraint par ma machine. J'utilise un pc portable avec 16 Go de RAM et une carte graphique RTX 3050 Laptop avec 4 Go de VRAM. Un modèle compressé en 4 bits occupe environ 0,6 Go par milliard de paramètres, plus la mémoire du contexte. Quand il ne tient pas dans la VRAM, Ollama place le reste en RAM et le fait calculer par le processeur, ce qui est plus lent.
+Le choix est contraint par ma machine. J'utilise un PC portable avec 16 Go de RAM et une carte graphique RTX 3050 Laptop avec 4 Go de VRAM. Un modèle compressé en 4 bits occupe environ 0,6 Go par milliard de paramètres, plus la mémoire du contexte. Quand il ne tient pas dans la VRAM, Ollama place le reste en RAM et le fait calculer par le processeur, ce qui est plus lent.
 
 Deux modèles ont été retenus pour comparaison :
 
@@ -727,7 +732,7 @@ Choix de conception :
 Trois réglages décident des passages donnés au LLM (en tête de `pipeline.py`) :
 
 - **`K = 5` passages.** Trop peu, et le passage utile risque de manquer. Trop, et le modèle se perd et répond plus lentement. À l'étape 3, 7 questions sur 10 avaient un passage pertinent dans les 5 premiers.
-- **Un seuil de score `MIN_SCORE = 0.80`.** Si aucun ne l'atteint, le système répond "je ne sais pas" sans appeler le LLM. Avec le modèle e5, tous les scores sont élevés, même pour des passages hors sujet. Le seuil n'écarte donc que les passages vraiment éloignés, ce qui devrait permettre au prompt de gérer la question hors corpus Q0.
+- **Un seuil de score `MIN_SCORE = 0.80`.** Les passages en dessous sont écartés, et si aucun ne l'atteint, le système répond "je ne sais pas" sans appeler le LLM. Avec le modèle e5, tous les scores sont élevés, même pour des passages hors sujet. Le seuil n'écarte donc que les passages vraiment éloignés, et c'est la consigne du prompt qui doit gérer la question hors corpus Q0.
 - **Une limite de passages par document (`MAX_PER_SOURCE`).** Les documents de la PPE représentent 46 % des passages et risquent d'occuper tout le contexte. Avec une limite de 2, par exemple, on garde au plus 2 passages d'un même document et on va chercher les suivants plus loin dans les résultats. Elle est désactivée : la mesure ci-dessous montre qu'elle ne change rien sur nos questions.
 
 La première partie de `python -m neurolex.rag.evaluate` compare ces réglages sans appeler le LLM. Pour chaque réglage, elle compte les questions dont le contexte contient un passage pertinent. Sans lui, le LLM ne peut pas trouver la réponse. Elle affiche aussi le score du meilleur passage de chaque question, y compris Q0, pour régler le seuil.
@@ -745,11 +750,11 @@ La question hors corpus Q0 obtient 0,877, autant que Q4 (0,877) et plus que Q8 (
 | 5 | 2 | 7/10 | Q4, Q5, Q8 |
 | 8 | aucune | 7/10 | Q4, Q5, Q8 |
 
-Le réglage ne change rien. Pour Q4, Q5 et Q8, le passage pertinent est trop loin dans les résultats (rang 9, absent et rang 10 à l'étape 4), passer de 5 à 8 passages ne suffit pas à l'atteindre. La limite par document n'aide pas non plus : pour Q4 et Q5, ce n'est pas la PPE qui occupe le contexte, mais d'autres documents de bilan qui parlent du même sujet.
+Le réglage ne change rien. Pour Q4, Q5 et Q8, le passage pertinent est trop loin dans les résultats (rang 9, absent et rang 10 à l'étape 4). Passer de 5 à 8 passages ne suffit pas à l'atteindre. La limite par document n'aide pas non plus : pour Q4 et Q5, ce n'est pas la PPE qui occupe le contexte, mais d'autres documents de bilan qui parlent du même sujet.
 
 On garde donc 5 passages, sans limite par document. 3 passages suffiraient pour ces questions, mais une réponse s'appuie souvent sur plusieurs passages voisins (Q7 en cite trois), et 8 allongeraient le prompt, donc la réponse, sans rien apporter.
 
-Cette mesure est un peu pessimiste. Pour Q8, le passage n°2 du décret contient la réponse écrite "100 kW" et non "100 kWc", ce n'est pas compté comme pertinent mais les deux modèles y ont trouvé la bonne réponse.
+Cette mesure est un peu pessimiste. Pour Q8, le passage n°2 du décret contient la réponse écrite "100 kW" et non "100 kWc". Il n'est donc pas compté comme pertinent, mais les deux modèles y ont trouvé la bonne réponse.
 
 ### 5.6 Les sources de la réponse
 
@@ -766,15 +771,15 @@ Le LLM cite les passages par leur numéro, par exemple "240 MW [1]". La fonction
 {"question": "Quelle est la puissance installée de l'usine marémotrice de la Rance ?", "k": 5}
 ```
 
-Elle renvoie la réponse, le modèle utilisé, un booléen `refused` (le système a-t-il répondu qu'il ne savait pas ?), les sources citées, les passages donnés au LLM, la durée et la vitesse de génération
+Elle renvoie la réponse, le modèle utilisé, un booléen `refused` (le système a-t-il répondu qu'il ne savait pas ?), les sources citées, les passages donnés au LLM, la durée et la vitesse de génération.
 
-Les erreurs sont explicites. 409 si la base est vide, 503 si Ollama ne répond pas ou si le modèle n'est pas installé, 422 si la requête est mal formée.
+Les erreurs sont explicites : 409 si la base est vide, 503 si Ollama ne répond pas ou si le modèle n'est pas installé, 422 si la requête est mal formée.
 
 ### 5.8 Évaluation
 
 La seconde partie de `python -m neurolex.rag.evaluate` fait répondre chaque modèle aux 11 questions de `questions.csv`, avec les réglages par défaut. Pour chaque réponse, elle vérifie :
 
-- **Si la réponse est bonne** : Elle doit contenir le chiffre attendu, tiré de la colonne `excerpt`, ou être un refus pour Q0.
+- **Si la réponse est bonne** : elle doit contenir le chiffre attendu, tiré de la colonne `excerpt`, ou être un refus pour Q0.
 - **Si les sources attendues ont bien été utilisées** : un des passages cités doit venir du bon document.
 
 Ces vérifications automatiques sont approximatives, une réponse peut contenir le bon chiffre dans une phrase fausse. Les réponses complètes sont donc affichées et enregistrées dans `data/rag/evaluation.json` pour être relues.
@@ -802,7 +807,7 @@ Après relecture des réponses (`data/rag/evaluation.json`) :
 | Q9 | juste | juste |
 | Q10 | juste | juste |
 
-Après relecture, `gemma3:4b` donne 9 réponses justes sur 11 et `ministral-3:8b` 8 sur 11. La vérification automatique s'est trompée une fois, elle compte faux le Q4 de `gemma3:4b`, qui est juste mais ne reprend pas le chiffre attendu.
+Après relecture, `gemma3:4b` donne 9 réponses justes sur 11 et `ministral-3:8b` 8 sur 11. La vérification automatique s'est trompée une fois : elle compte faux le Q4 de `gemma3:4b`, qui est juste mais ne reprend pas le chiffre attendu.
 
 J'en retiens que :
 
@@ -838,12 +843,12 @@ puis s'ouvre à l'adresse `http://127.0.0.1:8000`.
 
 ### 6.2 Structure du site
 
-Pour cette étape j'ai préféré rester sur une page web classique, le but du projet ne reposant pas vraiment sur la qualité du site web. FastAPI sert directement les fichiers de l'interface, on a juste à lancer un serveur. La conversation reste simplement en mémoire dans la page. Ça me laisse aussi la main sur l'affichage, ce qui permet par exemple de rendre les citations `[1]` cliquables.
+Pour cette étape, j'ai préféré rester sur une page web classique, le but du projet ne reposant pas vraiment sur la qualité du site web. FastAPI sert directement les fichiers de l'interface, il n'y a qu'un seul serveur à lancer. La conversation reste simplement en mémoire dans la page. Cela me laisse aussi la main sur l'affichage, ce qui permet par exemple de rendre les citations `[1]` cliquables.
 
 Les fichiers sont dans `neurolex/web/` :
-- `index.html` (la structure de la page),
+- `index.html` (la structure de la page)
 - `style.css` (l'apparence)
-- `app.js` (les appels à l'API et l'affichage).
+- `app.js` (les appels à l'API et l'affichage)
 
 Côté API, deux routes s'ajoutent dans `app.py` :
 - `GET /` renvoie la page, dont les fichiers sont servis sous `/web/`.
@@ -898,9 +903,9 @@ Ajouter au mode conversationnel un mode analytique. On calcule des indicateurs s
 |---|---|---|
 | Plotly | Graphiques interactifs tout faits | À charger depuis Internet (ce qui est contraire au principe "100 % local") ou à ajouter au projet (ce qui voudrait dire le retélécharger à chaque changement de corpus ou de méthode...) |
 | Matplotlib | Référence en Python | Ajoute une dépendance en plus. |
-| SVG dessiné par la page | Aucune dépendance, même style que l'interface, interactivité simple | Il faut que nous fassions nous-même le code |
+| SVG dessiné par la page | Aucune dépendance, même style que l'interface, interactivité simple | Il faut écrire nous-mêmes le code |
 
-J'ai choisi de dessiner les graphiques moi-même en SVG, le format de dessin vectoriel des navigateurs. Nos graphiques sont simples (barres, camemberts, un histogramme, un nuage de points, un tableau), et quelques fonctions suffisent à les tracer (`web/charts.js`, environ 400 lignes avec les commentaires). En plus, ça nous laisse faire de l'intéractivité avec la page via des infobulles par exemple.
+J'ai choisi de dessiner les graphiques moi-même en SVG, le format de dessin vectoriel des navigateurs. Nos graphiques sont simples (barres, camemberts, un histogramme, un nuage de points, un tableau), et quelques fonctions suffisent à les tracer (`web/charts.js`, environ 400 lignes avec les commentaires). En plus, cela nous permet d'ajouter de l'interactivité, avec des infobulles par exemple.
 
 Pour les calculs, numpy suffit. Les données tiennent dans quelques listes, pandas n'apporterait rien de plus.
 
@@ -929,7 +934,7 @@ En nombre de documents, oui. 9 PDF, 9 HTML, 4 TXT et 3 DOCX. En nombre de mots, 
 
 Oui. Le projet de PPE 3 fait 90 825 mots, soit 36,9 % du corpus à lui seul, et les cinq plus longs documents en font les trois quarts. À l'autre bout, les tableaux de bord du SDES et les projets de décret font 500 à 700 mots. 
 
-C'est pour ça que la filière "politique" prends autant de place, comme constaté aux étapes 4 et 5. Plus un document a de passages, plus il a de chances d'en placer parmi les plus proches d'une question.
+C'est pour cela que la filière "politique" prend autant de place, comme constaté aux étapes 4 et 5. Plus un document a de passages, plus il a de chances d'en placer parmi les plus proches d'une question.
 
 #### 3. Toutes les filières sont-elles couvertes ?
 ![Passages par Filière](passages_par_filiere.png)
@@ -949,7 +954,7 @@ Seuls 24 passages (0,9 %) font moins de 200 caractères, le plus souvent des fin
 Pour chaque document, on compte les occurrences de 12 mots-clés de la thématique (éolien, solaire, hydraulique, biogaz, géothermie, nucléaire...) pour 1 000 mots, et la case est d'autant plus foncée que la fréquence est élevée. Les variantes sont reconnues par des expressions régulières ("éolien" compte aussi "éoliennes"). On y lit trois choses.
 
 - **Les documents d'une filière ont bien leur colonne foncée.** Biogaz pour la page sur le biogaz (24,7 pour 1 000 mots), géothermie pour l'article sur la géothermie (18,9), "marémotrice" pour l'usine de la Rance (6,2).
-- **Les documents de la PPE parlent un peu de tout.** Leurs cases sont claires mais rarement vides, ils couvrent toutes les filières, sans en privilégier une.
+- **Les documents de la PPE parlent un peu de tout.** Leurs cases sont claires mais rarement vides. Ils couvrent toutes les filières, sans en privilégier une.
 - **Il y a une exception.** Le projet d'arrêté sur les études d'impact "éolien terrestre et méthanisation" ne contient jamais le mot "éolien". Le texte désigne les installations par leur rubrique réglementaire, la n°2980, "production d'électricité à partir de l'énergie mécanique du vent", qui regroupe des "aérogénérateurs". Une recherche par mots-clés sur "éolien" ne trouverait pas ce document, alors que la recherche sémantique peut le rapprocher de l'éolien par le sens.
 
 #### 6. Le nettoyage a-t-il laissé du bruit ?
@@ -959,7 +964,7 @@ Non. Une fois retirés les mots vides ("de", "les", "pour"...), les plus fréque
 
 #### 7. Les filières forment-elles des groupes dans l'espace des vecteurs ?
 
-Les 2 757 vecteurs de 384 dimensions sont projetés sur deux dimensions par une analyse en composantes principales (ACP), calculée avec numpy. L'ACP cherche les deux directions selon lesquelles les vecteurs varient le plus. Ces deux directions ne conservent que 9,8 % et 5,5 % de la variance, la carte est une vue très simplifiée.
+Les 2 757 vecteurs de 384 dimensions sont projetés sur deux dimensions par une analyse en composantes principales (ACP), calculée avec numpy. L'ACP cherche les deux directions selon lesquelles les vecteurs varient le plus. Ces deux directions ne conservent que 9,8 % et 5,5 % de la variance. La carte est donc une vue très simplifiée.
 
 ![Carte des passages](carte_passages.png)
 
@@ -968,16 +973,161 @@ Trois zones se détachent.
 - **En bas, un bloc rouge**, la chaleur. C'est un seul document, le panorama de la chaleur renouvelable du SER.
 - **En haut à gauche... le reste**. L'éolien, le solaire, l'hydraulique et l'électricité se mélangent.
 
-Les vecteurs distinguent autant le genre du document (texte de politique énergétique, panorama statistique, article encyclopédique, etc) que sa filière. Les groupes les plus nets correspondent à de gros documents au vocabulaire propre.
+Les vecteurs distinguent autant le genre du document (texte de politique énergétique, panorama statistique, article encyclopédique, etc.) que sa filière. Les groupes les plus nets correspondent à de gros documents au vocabulaire propre.
 
-### 7.5 Intéractions
+### 7.5 Interactions
 
-Comme j'ai codé moi-même les graphiques, j'ai pu implémenter des intéractions web plutôt pratiques.
+Comme j'ai codé moi-même les graphiques, j'ai pu implémenter des interactions plutôt pratiques.
 
 - **Survol.** Chaque barre, part, case et point affiche son détail. Nombre exact, part en pourcentage, nombre brut d'occurrences, extrait du passage...
 - **Clic sur un document.** Dans le graphique des volumes, le tableau des mots-clés ou la carte, un clic revient à la conversation avec ce document comme filtre de recherche.
 - **Légende de la carte.** Chaque filière a une case à cocher pour la masquer ou l'afficher, ce qui permet de voir où se placent les petites filières sous les grosses.
 
+## Étape 8 : finalisation
+
+### 8.1 Objectif de l'étape
+
+Consolider le projet avant la restitution. Il s'agit de tester la chaîne complète avec les questions de validation, d'écrire un README qu'une personne extérieure peut suivre seule, de nettoyer le code et de préparer la démonstration.
+
+### 8.2 Tests automatiques
+
+Les tests sont écrits avec **pytest**, l'outil de référence en Python. Il suffit d'écrire des fonctions `test_...` qui contiennent des `assert`, et pytest les trouve et les lance tout seul. Ils sont dans le dossier `tests/` et se lancent avec `python -m pytest`. **pytest** n'est pas nécessaire au fonctionnement de l'application, il est donc listé à part, dans `requirements-dev.txt`.
+
+| Fichier | Ce qui est testé | Tests |
+|---|---|---|
+| `test_corpus.py` | détection du format (PDF, DOCX, HTML, texte, binaire inconnu), validation de `sources.csv` (nom de fichier dangereux, extension incohérente, URL en http, colonne vide), et validité du vrai `sources.csv` | 12 |
+| `test_parse.py` | `clean()` (césures, espaces spéciales, apostrophes et ligatures, défauts des PDF, phrases coupées, tableaux), réparation de l'encodage, conversion du wikitexte (modèles imbriqués, liens, titres, références) | 16 |
+| `test_chunk.py` | découpage : taille et chevauchement, coupure entre deux phrases, une section ferme un passage, page retenue, passages trop courts écartés, texte vide | 9 |
+| `test_rag.py` | lecture des citations (`[1, 3]`, numéros inventés), détection d'un refus, construction du prompt, vérification des chiffres (`15.8` et `15,8`, `1 243` et `1243`, "44" absent de "1443") | 9 |
+| `test_indicators.py` | indicateurs de l'onglet Analyse calculés sur de petites données construites à la main | 5 |
+
+Les 51 tests passent en moins d'une seconde. J'ai fait le choix de ne tester que des fonctions qui n'ont besoin ni du réseau, ni des modèles, ni d'Ollama. Ainsi, les tests sont rapides et donnent toujours le même résultat, et on peut les lancer après chaque modification.
+
+Ils protègent surtout les règles de nettoyage et de découpage, qui ont souvent été retouchées au fil du projet et dont une erreur passerait inaperçue jusqu'aux réponses du RAG. L'écriture des tests a d'ailleurs révélé une erreur dans un test lui-même (une ligature mal placée dans le texte d'entrée), jamais dans le code testé.
+
+Ce qui demande les modèles ou Ollama est vérifié par la recette, ci-dessous.
+
+### 8.3 Recette de bout en bout
+
+`python -m neurolex.recette` vérifie toute la chaîne, en passant par l'API comme le fait l'interface web. L'API doit être lancée dans une autre fenêtre. Le script enchaîne six vérifications :
+
+1. la base est remplie (`GET /stats`)
+2. le modèle par défaut est installé dans Ollama (`GET /models`)
+3. la recherche renvoie 5 passages (`POST /search`)
+4. le RAG répond aux 11 questions de validation (`POST /chat`). Pour chacune, on vérifie que la réponse contient le chiffre attendu et cite le bon document, ou, pour Q0, que le système refuse de répondre
+5. les indicateurs de l'onglet Analyse sont disponibles, et comptent autant de passages que la base (`GET /analytics`)
+6. l'interface web est servie (`GET /`)
+
+Le détail des réponses est enregistré dans `data/rag/recette.json`.
+
+Résultat :
+
+| Vérification | Résultat |
+|---|---|
+| Base vectorielle (`GET /stats`) | ok, 2 757 passages |
+| LLM local (`GET /models`) | ok, `gemma3:4b` installé |
+| Recherche (`POST /search`) | ok |
+| Indicateurs (`GET /analytics`) | ok, cohérents avec la base |
+| Interface web (`GET /`) | ok |
+| Réponses justes (vérification automatique) | 7/10 |
+| Réponses justes (après relecture) | 8/10 |
+| Bonne source citée | 8/10 |
+| Question hors corpus refusée | oui |
+| Temps de réponse moyen | 8,1 s (7,2 s sans la première question, pendant laquelle Ollama charge le modèle) |
+
+Les réponses sont presque identiques à celles de l'évaluation de l'étape 5, ce qui confirme que le système est stable d'un lancement à l'autre. Comme à l'étape 5, la vérification automatique compte faux Q4, dont la réponse est juste ("le photovoltaïque, +5 GW") mais ne reprend pas le chiffre attendu. Les deux vraies erreurs restent Q3, où le modèle présente la puissance du solaire (24,3 GW) comme celle de l'éolien, et Q5, dont le passage qui contient la réponse n'est pas dans le contexte.
+
+### 8.4 Documentation et nettoyage
+
+- **Le README** a été réécrit pour une personne qui découvre le projet. Il contient une présentation, un schéma de l'architecture, l'installation pas à pas sous Windows (environnement virtuel, bibliothèques, Ollama, construction de la base), l'utilisation de l'interface et de l'API, les tests, et les problèmes connus. Le détail étape par étape est resté dans ce rapport.
+- **Le code a été relu avec ruff**, un analyseur de code Python, à la recherche d'imports inutiles, de variables non définies et d'erreurs courantes. Il n'a rien trouvé de bloquant. Seule correction : les erreurs HTTP de l'API sont maintenant levées avec `raise ... from error`, ce qui garde la trace de l'erreur d'origine dans les journaux du serveur. Le JavaScript a été vérifié de la même façon avec ESLint.
+- **Un scénario de démonstration** est prêt dans `docs/demo.md`.
+
 ## Fonctionnement du système complet
 
-_À venir : schéma du pipeline, de la question de l'utilisateur à la réponse sourcée._
+Le système fonctionne en deux temps. La **construction** se fait une fois, en ligne de commande. Elle transforme les documents en une base de passages vectorisés. L'**utilisation** se fait à chaque question, à travers l'API et l'interface web.
+
+### Construction de la base
+
+```mermaid
+flowchart LR
+    A[sources.csv<br>25 documents] -->|corpus.download| B[data/raw/<br>fichiers bruts]
+    B -->|preprocessing.parse| C[data/clean/<br>textes nettoyés]
+    C -->|embedding.chunk| D[data/vectors/<br>2 757 passages<br>et leurs vecteurs]
+    D -->|retrieval.index| E[(Base Chroma)]
+```
+
+1. **Téléchargement** (étape 1). Chaque document de `sources.csv` est téléchargé. Son format réel est vérifié et son empreinte est notée dans `corpus.lock.json`.
+2. **Extraction et nettoyage** (étape 2). Le texte est extrait selon le format (pypdf, BeautifulSoup, python-docx, convertisseur de wikitexte), puis normalisé par `clean()`. Les titres de sections et les pages des PDF sont conservés.
+3. **Découpage et vectorisation** (étape 3). Chaque document est découpé en passages d'environ 800 caractères, coupés entre deux phrases, avec 150 caractères de chevauchement. Chaque passage, précédé du titre de son document et de sa section, est transformé en un vecteur de 384 nombres par le modèle `multilingual-e5-small`.
+4. **Indexation** (étape 4). Les passages, leurs vecteurs et leurs métadonnées (document, page, section, filière) sont rangés dans la base Chroma.
+
+### Parcours d'une question
+
+```mermaid
+sequenceDiagram
+    actor U as Utilisateur
+    participant W as Interface web
+    participant A as API FastAPI
+    participant E as Modèle e5-small
+    participant C as Base Chroma
+    participant L as LLM (Ollama)
+    U->>W: pose une question
+    W->>A: POST /chat
+    A->>E: vectorise la question
+    E-->>A: vecteur de 384 nombres
+    A->>C: 5 passages les plus proches
+    C-->>A: passages et métadonnées
+    A->>L: consignes + passages numérotés + question
+    L-->>A: réponse avec citations [n]
+    A-->>W: réponse, sources citées, passages
+    W-->>U: réponse et sources cliquables
+```
+
+Prenons l'exemple de la question Q9, "Quelle est la puissance installée de l'usine marémotrice de la Rance ?".
+
+1. **L'interface** envoie la question à `POST /chat`, avec les réglages du panneau de gauche.
+2. **L'API** fait transformer la question en vecteur par le même modèle d'embedding que les passages, préfixée par "query: " comme l'exige e5.
+3. **La base Chroma** renvoie les 5 passages dont le vecteur est le plus proche. Ici, les 5 viennent de l'article Wikipédia sur l'usine de la Rance, avec des scores de 0,92 à 0,88. Le passage en tête contient "240 MW".
+4. **Le pipeline RAG** construit le prompt. Il contient les consignes (répondre seulement à partir des passages, citer leurs numéros, dire "je ne sais pas" sinon, etc.), puis les 5 passages numérotés de [1] à [5], chacun avec son titre, sa page et sa section, et enfin la question.
+5. **Le LLM local** rédige la réponse : "La puissance installée de l'usine marémotrice de la Rance est de 240 MW [1]."
+6. **L'API** repère la citation [1] dans la réponse et renvoie le passage correspondant comme source, avec son fichier, son URL et son extrait. Elle renvoie aussi les 5 passages donnés au LLM.
+7. **L'interface** affiche la réponse. La citation [1] y est cliquable, et le bloc "Sources" donne le document, le fichier et un lien vers l'article en ligne.
+
+L'onglet "Analyse" suit un chemin plus court. `GET /analytics` lit les fichiers des étapes 2 et 3, calcule les indicateurs une fois et les garde en mémoire, puis l'interface les dessine en SVG.
+
+## Évaluation et limites
+
+### Bilan des mesures
+
+| Étape | Mesure | Résultat |
+|---|---|---|
+| 2. Nettoyage | Réponse de chaque question présente dans le texte nettoyé | 10/10 |
+| 3. Recherche (calcul exact) | Hit@1, Hit@5, MRR | 4/10, 7/10, 0,55 |
+| 4. Recherche (base Chroma) | Rangs identiques à ceux de l'étape 3 | 10/10 |
+| 5. RAG (`gemma3:4b`, après relecture) | Réponses justes, question hors corpus refusée | 9/11 |
+| 8. Tests automatiques | Tests réussis | 51/51 |
+| 8. Recette | Réponses justes (après relecture), bonnes sources, refus de Q0 | 8/10, 8/10, oui |
+
+### Ce qui fonctionne bien
+
+- **Les sources sont traçables.** Chaque réponse cite les passages utilisés, et l'interface donne pour chacun le document, la page et un lien vers l'original. On peut vérifier chaque chiffre.
+- **Le système sait dire qu'il ne sait pas.** La question hors corpus (Q0) est refusée, alors que la base lui donne quand même des passages proches du sujet (prix des appels d'offres, coût du soutien aux énergies renouvelables).
+- **Tout tourne en local**, sur un ordinateur portable avec 4 Go de mémoire graphique, en une dizaine de secondes par réponse.
+- **La chaîne est reproductible.** Les documents sont téléchargés depuis `sources.csv`, leurs empreintes sont vérifiées, et chaque étape se relance par une commande.
+
+### Limites
+
+- **La qualité des réponses est bornée par la recherche.** Pour 3 questions sur 10 (Q4, Q5, Q8), le passage qui contient la réponse n'est pas dans les 5 premiers. Le LLM ne peut alors pas répondre correctement, et il ne refuse pas toujours. Il donne parfois un chiffre voisin, ce qui est le principal risque du système.
+- **Le corpus est déséquilibré.** Le projet de PPE 3 fait 37 % des mots et la filière "politique" près de la moitié des passages. Ses passages remontent souvent dans les résultats, au détriment de documents plus précis.
+- **Les vecteurs regroupent autant le genre du document que son sujet** (section 7.4). Une question formulée avec le vocabulaire de la planification attire les passages de la PPE.
+- **Plusieurs sources donnent des chiffres différents pour une même grandeur.** Par exemple, le SDES et RTE donnent 23,5 GW et 22,9 GW pour l'éolien terrestre, avec des périmètres différents. Le système cite sa source, mais ne signale pas le désaccord.
+- **Pas de mémoire de la conversation.** Chaque question est traitée seule.
+
+### Pistes d'amélioration
+
+- **Rééquilibrer le corpus.** Découper la PPE par chapitre en documents distincts, ou ajouter des documents dans les filières peu couvertes (bioénergies, géothermie).
+- **Reclassement (reranker).** Un second modèle, plus précis mais plus lent, réordonne les 20 ou 30 premiers passages avant d'en garder 5.
+- **Recherche hybride.** Combiner la recherche par vecteurs avec une recherche par mots-clés (BM25), efficace sur les chiffres, les sigles et les termes techniques. Elle aiderait sans doute pour Q4 et Q8.
+- **Affichage progressif** de la réponse (streaming) et **mémoire de la conversation**, pour le confort d'utilisation.
+- **Plus de questions de validation**, écrites sans regarder les résultats, pour une évaluation plus fiable. Un outil comme Ragas permettrait aussi d'évaluer automatiquement la fidélité des réponses aux passages.

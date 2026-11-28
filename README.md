@@ -1,152 +1,222 @@
 # NeuroLex RAG : les énergies renouvelables en France
 
-Assistant 100% local qui répond à des questions sur les énergies renouvelables en France à partir d'un corpus de documents publics, en citant ses sources.
+Assistant 100 % local qui répond à des questions sur les énergies renouvelables en France à partir d'un corpus de documents publics, en citant ses sources (fichier et page).
 
-Projet individuel de M1 Informatique. Le détail des choix techniques et leur justification est dans [`docs/rapport.md`](docs/rapport.md).
+Projet individuel de M1 Informatique. Le détail des choix techniques et leur justification, étape par étape, est dans le rapport : [`docs/rapport.md`](docs/rapport.md).
 
-## Thématique
+![Interface de NeuroLex](docs/interface.png)
 
-> Les énergies renouvelables en France : état du parc et de la production (données 2024) et objectifs fixés par la troisième programmation pluriannuelle de l'énergie (PPE 3, horizon 2030-2035).
+## Présentation
 
-Corpus : 25 documents (9 PDF, 9 HTML, 3 DOCX, 4 TXT) listés dans [`sources.csv`](sources.csv).
+### Thématique
+
+> Les énergies renouvelables en France. État du parc et de la production (données 2024) et objectifs fixés par la troisième programmation pluriannuelle de l'énergie (PPE 3, horizon 2030-2035).
+
+### Corpus
+
+25 documents publics (9 PDF, 9 HTML, 4 TXT, 3 DOCX) du ministère de la Transition écologique, du SDES, de RTE, du Syndicat des énergies renouvelables, de l'Autorité environnementale et de Wikipédia. Ils sont listés dans [`sources.csv`](sources.csv), avec leur adresse, leur éditeur et leur licence. Les documents ne sont pas dans le dépôt, un script les télécharge.
+
+### Objectif
+
+Poser une question en langage naturel, par exemple "Quelle est la puissance installée de l'usine marémotrice de la Rance ?", et obtenir une réponse rédigée par un LLM local à partir des passages du corpus, avec les sources citées. Un onglet "Analyse" donne une vue d'ensemble du corpus en graphiques.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[sources.csv] --> B[Téléchargement<br>corpus/]
+    B --> C[Extraction et nettoyage<br>preprocessing/]
+    C --> D[Découpage et vectorisation<br>embedding/]
+    D --> E[(Base vectorielle<br>Chroma)]
+    E --> F[API REST<br>FastAPI]
+    G[LLM local<br>Ollama] --> F
+    F --> H[Interface web<br>conversation + analyse]
+```
+
+| Brique | Outil | Pourquoi |
+|---|---|---|
+| Téléchargement | `urllib` (bibliothèque standard) | une requête par document, avec vérification du format réel et empreinte SHA-256 |
+| Extraction | pypdf, BeautifulSoup, python-docx | pypdf respecte l'ordre de lecture des PDF en colonnes (convertisseur maison pour le wikitexte) |
+| Découpage | code maison | passages d'environ 800 caractères, coupés entre deux phrases, avec 150 caractères de chevauchement |
+| Embeddings | `intfloat/multilingual-e5-small` (sentence-transformers) | multilingue, léger (384 dimensions), meilleur résultat de la comparaison sur nos questions |
+| Base vectorielle | Chroma | embarquée (aucun serveur), persistante sur disque, filtres sur les métadonnées |
+| API | FastAPI + Uvicorn | validation automatique des requêtes, documentation interactive sur `/docs` |
+| LLM | `gemma3:4b` avec Ollama | répond aussi bien que `ministral-3:8b` sur nos questions, deux fois et demie plus vite, et tient en grande partie dans 4 Go de mémoire graphique |
+| Interface et graphiques | HTML, CSS, JavaScript, SVG | servie par l'API elle-même, aucune dépendance ni second serveur |
 
 ## Installation
 
-Python 3.10 ou plus récent.
+Ce guide est fait pour Windows (PowerShell). Les commandes Linux et macOS sont indiquées quand elles diffèrent.
 
-```bash
+**Prérequis :** Python 3.10 ou plus récent, Git, et environ 8 Go d'espace disque (modèles compris).
+
+### 1. Récupérer le projet
+
+```powershell
+git clone https://github.com/Blakeline-was-taken/neurolex.git
+cd neurolex
+```
+
+### 2. Créer un environnement virtuel et installer les bibliothèques
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
+Sous Linux et macOS, l'activation se fait avec `source .venv/bin/activate`.
+Si PowerShell refuse d'exécuter `Activate.ps1`, autoriser les scripts pour l'utilisateur courant : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+### 3. Installer Ollama et le modèle de langage
+
+Installer Ollama depuis [ollama.com/download](https://ollama.com/download) (ou `winget install --id Ollama.Ollama`). Il démarre ensuite tout seul en arrière-plan. Puis télécharger le modèle (3,3 Go, une seule fois) :
+
+```powershell
+ollama pull gemma3:4b
+```
+
+`ministral-3:8b` (6 Go) n'est utile que pour refaire la comparaison des modèles : `ollama pull ministral-3:8b`.
+
+### 4. Construire le corpus et la base
+
+Toutes les commandes se lancent depuis la racine du projet, environnement virtuel activé.
+
+```powershell
+python -m neurolex.corpus.download        # télécharge les 25 documents dans data/raw/
+python -m neurolex.corpus.check           # contrôle les fichiers téléchargés
+python -m neurolex.preprocessing.parse    # extrait et nettoie le texte, dans data/clean/
+python -m neurolex.embedding.chunk        # découpe en passages et vectorise, dans data/vectors/
+python -m neurolex.retrieval.index        # remplit la base vectorielle
+```
+
+Le premier lancement de `chunk` télécharge le modèle d'embedding depuis Hugging Face (environ 500 Mo), puis tout tourne en local. L'ensemble prend quelques minutes.
+
+### 5. Lancer l'application
+
+```powershell
+uvicorn neurolex.api.app:app
+```
+
+Puis ouvrir [http://127.0.0.1:8000](http://127.0.0.1:8000) dans le navigateur. L'API reste active tant que la fenêtre PowerShell est ouverte.
+
+### Problèmes connus
+
+- **Chemin contenant un accent (Windows).** Chroma ne sait pas relire sa base depuis un dossier dont le chemin contient un caractère accentué. Dans ce cas, la base est automatiquement placée dans `%LOCALAPPDATA%\neurolex\chroma`. La variable d'environnement `NEUROLEX_CHROMA_DIR` permet de choisir un autre emplacement.
+- **Première réponse lente.** Ollama charge le modèle en mémoire à la première question, ce qui peut prendre une vingtaine de secondes.
+- **Erreur 503 dans l'interface.** Ollama n'est pas lancé, ou le modèle n'est pas installé (`ollama list` pour vérifier).
+
 ## Utilisation
 
-### Étape 1 : récupérer et contrôler le corpus
+### Interface web
 
-Les documents ne sont pas dans le dépôt Git. On les télécharge à partir de `sources.csv`. Toutes les commandes se lancent depuis la racine du projet (le dossier qui contient `sources.csv`) :
+Sur [http://127.0.0.1:8000](http://127.0.0.1:8000) :
 
-```bash
-python -m neurolex.corpus.download
-python -m neurolex.corpus.check
-```
+**Onglet "Conversation"**
 
-Le premier téléchargement crée `corpus.lock.json` (empreinte SHA-256 de chaque document). Ce fichier est versionné pour savoir si un éditeur a modifié un document depuis.
+Le champ du bas permet de poser une question. La réponse cite ses sources entre crochets, et un clic sur `[1]` mène à la source correspondante (document, page, extrait, lien vers le document en ligne).
 
-### Étape 2 : extraire et nettoyer le texte
+Le panneau de gauche règle le nombre de passages donnés au LLM, filtre par filière ou par document, et choisit le modèle.
 
-```bash
-python -m neurolex.preprocessing.parse
-```
+**Onglet "Analyse"**
 
-Crée un fichier JSON par document dans `data/clean/` (texte nettoyé et métadonnées), puis vérifie que la réponse de chaque question de validation est toujours présente dans le texte nettoyé.
-
-### Étape 3 : découper en passages et vectoriser
-
-```bash
-python -m neurolex.embedding.compare
-python -m neurolex.embedding.chunk
-```
-
-`python -m neurolex.embedding.compare` compare les tailles de passages et les modèles sur les 10 questions, ce qui peut être long
-`python -m neurolex.embedding.chunk` découpe et vectorise avec la configuration retenue, et écrit `data/vectors/chunks.json` (les passages et leurs métadonnées) et `data/vectors/vectors.npy` (un vecteur par passage, dans le même ordre).
-
-Le premier lancement télécharge les modèles d'embedding depuis Hugging Face (quelques centaines de Mo chacun), puis tout tourne en local.
-
-### Étape 4 : base vectorielle et API REST
-
-```bash
-python -m neurolex.retrieval.index
-python -m neurolex.retrieval.evaluate
-uvicorn neurolex.api.app:app --reload
-```
-
-`python -m neurolex.retrieval.index` range les passages et les vecteurs de `data/vectors/` dans la base Chroma (`data/chroma/`).
-`python -m neurolex.retrieval.evaluate` pose les questions de validation à la base et compare les rangs à ceux de l'étape 3.
-`uvicorn neurolex.api.app:app --reload` lance l'API sur `http://127.0.0.1:8000`. La page `http://127.0.0.1:8000/docs` permet de tester chaque route depuis le navigateur :
-
-- `POST /index` : remplit la base (avec `{"rebuild": true}`, relance d'abord tout le pipeline)
-- `GET /stats` : contenu de la base
-- `POST /search` : passages les plus proches d'une question, par exemple `{"question": "Quelle est la puissance de l'usine de la Rance ?", "k": 5}`
-
-### Étape 5 : recherche sémantique et RAG
-
-Le LLM tourne en local avec [Ollama](https://ollama.com/download). Une fois Ollama installé, télécharger les modèles (une seule fois) :
-
-```bash
-ollama pull gemma3:4b
-ollama pull ministral-3:8b
-```
-
-Puis, Ollama lancé (il tourne en arrière-plan après l'installation) :
-
-```bash
-python -m neurolex.rag.evaluate
-uvicorn neurolex.api.app:app --reload
-```
-
-`python -m neurolex.rag.evaluate` compare les réglages du contexte, puis fait répondre chaque modèle aux questions de validation, ce qui peut prendre plusieurs minutes. Les réponses sont enregistrées dans `data/rag/evaluation.json`.
-
-### Étape 6 : interface web
-
-Avec l'API lancée (`uvicorn neurolex.api.app:app --reload`) et Ollama en marche, ouvrir `http://127.0.0.1:8000` dans le navigateur. Chaque réponse affiche ses sources (fichier, page, extrait), et un panneau permet de régler le nombre de passages, de filtrer par filière ou par document, et de choisir le modèle.
-
-### Étape 7 : dataviz
-
-L'onglet "Analyse" de l'interface affiche des graphiques sur le corpus :
-- Composition par format et par filière,
+Graphiques sur le corpus :
+- Composition par format
 - Volume des documents
+- Passages par filière
 - Taille des passages
 - Mots-clés par document
-- Carte des passages (projection des vecteurs par ACP)
+- Mots les plus fréquents
+- Carte des passages
+
 Un clic sur un document revient à la conversation avec ce document comme filtre.
 
-Les indicateurs peuvent aussi être calculés en ligne de commande :
+### API REST
 
-```bash
-python -m neurolex.analytics.indicators
+La documentation interactive est sur [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+| Route | Rôle |
+|---|---|
+| `POST /chat` | réponse du LLM à une question, avec les sources citées. Exemple : `{"question": "Quelle est la puissance installée de l'usine marémotrice de la Rance ?"}` |
+| `POST /search` | passages les plus proches d'une question, sans LLM |
+| `GET /stats` | contenu de la base (nombre de passages, répartition par filière et par document) |
+| `GET /models` | modèles installés dans Ollama |
+| `GET /analytics` | indicateurs sur le corpus (onglet "Analyse") |
+| `POST /index` | remplit la base (avec `{"rebuild": true}`, relance d'abord l'extraction et le découpage) |
+
+### Scripts d'évaluation et d'analyse
+
+```powershell
+python -m neurolex.embedding.compare       # compare les tailles de passages et les modèles d'embedding (long)
+python -m neurolex.retrieval.evaluate      # pose les questions de validation à la base
+python -m neurolex.rag.evaluate            # compare les LLM sur les questions de validation (long)
+python -m neurolex.analytics.indicators    # calcule les indicateurs de l'onglet Analyse
 ```
 
-Le résumé s'affiche et les indicateurs sont enregistrés dans `data/analytics/indicators.json`. L'API les renvoie à la route `GET /analytics`.
+## Tests et évaluation
 
-## Structure
+### Tests automatiques
 
-```
-neurolex-rag/
-├── neurolex/           # package Python contenant le code du projet
-│   ├── common/         #   partagé : chemins, lecture de sources.csv et de questions.csv
-│   ├── corpus/         #   étape 1 : téléchargement et contrôle du corpus
-│   ├── preprocessing/  #   étape 2 : extraction et nettoyage du texte
-│   ├── embedding/      #   étape 3 : découpage en passages, vectorisation, comparaison
-│   ├── retrieval/      #   étape 4 : base vectorielle Chroma, indexation, évaluation
-│   ├── rag/            #   étape 5 : LLM local, pipeline RAG, évaluation des réponses
-│   ├── analytics/      #   étape 7 : indicateurs sur le corpus
-│   ├── api/            #   étapes 4 à 7 : API REST FastAPI
-│   └── web/            #   étapes 6 et 7 : interface web (HTML, CSS, JavaScript)
-├── docs/rapport.md     # rapport de projet
-├── data/raw/           # documents bruts (non versionnés)
-├── data/clean/         # un JSON par document nettoyé (non versionné)
-├── data/vectors/       # passages, vecteurs et résultats de comparaison (non versionnés)
-├── data/chroma/        # base vectorielle (non versionnée)
-├── data/rag/           # réponses de l'évaluation du RAG (non versionnées)
-├── data/analytics/     # indicateurs sur le corpus (non versionnés)
-├── sources.csv         # référence du corpus
-├── corpus.lock.json    # empreintes
-├── questions.csv       # questions de validation (lues par les scripts)
-├── questions.md        # les mêmes questions, en version lisible
-├── requirements.txt    # librairies requises à l'exécution du code
-└── .gitignore          # permets d'ignorer les pycache et surtout les données téléchargées
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
-## Avancement
+51 tests sur le nettoyage du texte, la conversion du wikitexte, la détection des formats, la validation de `sources.csv`, le découpage en passages, la lecture des citations et des refus du LLM, et le calcul des indicateurs. Ils n'ont besoin ni du réseau, ni des modèles, ni d'Ollama.
 
-- [x] Étape 1 : cadrage, corpus, téléchargement reproductible
-- [x] Étape 2 : parsing et prétraitement
-- [x] Étape 3 : chunking et embeddings
-- [x] Étape 4 : base vectorielle et API REST
-- [x] Étape 5 : recherche sémantique et RAG
-- [x] Étape 6 : interface web
-- [x] Étape 7 : dataviz
-- [ ] Étape 8 : finalisation
+### Recette de bout en bout
+
+Avec l'API lancée dans une autre fenêtre :
+
+```powershell
+python -m neurolex.recette
+```
+
+Ce script vérifie toute la chaîne en passant par l'API, comme le fait l'interface :
+- Base remplie
+- Modèle disponible
+- Recherche
+- Réponses aux 11 questions de validation de [`questions.md`](questions.md) (10 questions sur le corpus et une hors corpus)
+- Indicateurs
+- Interface.
+
+Le détail est enregistré dans `data/rag/recette.json`.
+
+### Limites connues
+
+- Le LLM ne voit que les 5 passages les plus proches. Si le bon passage n'y est pas, il peut répondre avec un chiffre voisin au lieu de dire qu'il ne sait pas.
+- Le projet de PPE 3 représente 37 % du corpus, et ses passages remontent souvent dans les résultats. Les filtres par filière ou par document permettent de le contourner.
+- Chaque question est traitée seule, le système n'a pas de mémoire de la conversation.
+
+Le bilan complet est dans le rapport, section "Évaluation et limites".
+
+## Structure du dépôt
+
+```
+neurolex/
+├── neurolex/                # code du projet
+│   ├── common/              #   partagé : chemins, lecture de sources.csv et de questions.csv
+│   ├── corpus/              #   étape 1 : téléchargement et contrôle du corpus
+│   ├── preprocessing/       #   étape 2 : extraction et nettoyage du texte
+│   ├── embedding/           #   étape 3 : découpage en passages, vectorisation, comparaison
+│   ├── retrieval/           #   étape 4 : base vectorielle Chroma, indexation, évaluation
+│   ├── rag/                 #   étape 5 : LLM local, pipeline RAG, évaluation des réponses
+│   ├── analytics/           #   étape 7 : indicateurs sur le corpus
+│   ├── api/                 #   étapes 4 à 7 : API REST FastAPI
+│   ├── web/                 #   étapes 6 et 7 : interface web (HTML, CSS, JavaScript)
+│   └── recette.py           #   étape 8 : recette de bout en bout
+├── tests/                   # tests automatiques (pytest)
+├── docs/                    # rapport, captures d'écran, scénario de démonstration
+├── data/                    # données produites par le pipeline (non versionnées)
+├── sources.csv              # liste des documents du corpus
+├── corpus.lock.json         # empreinte de chaque document téléchargé
+├── questions.csv            # questions de validation (lues par les scripts)
+├── questions.md             # les mêmes questions, en version lisible
+├── requirements.txt         # bibliothèques nécessaires à l'application
+├── requirements-dev.txt     # bibliothèques supplémentaires pour les tests
+└── pytest.ini               # configuration des tests
+```
 
 ## Licences des documents
 
-Les documents restent la propriété de leurs éditeurs (colonne `license` de `sources.csv`).
+Les documents restent la propriété de leurs éditeurs. La licence de chacun est indiquée dans la colonne `license` de [`sources.csv`](sources.csv). Ils ne sont pas redistribués par ce dépôt, le script de téléchargement les récupère à leur adresse d'origine.

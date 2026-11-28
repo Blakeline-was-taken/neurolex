@@ -1,0 +1,3 @@
+# Outils de développement, inutiles pour faire tourner l'application
+-r requirements.txt
+pytest>=8.0
