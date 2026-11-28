@@ -11,6 +11,7 @@ Routes :
 - POST /search : passages les plus proches d'une question, avec leurs sources
 - POST /chat   : réponse rédigée par le LLM local à partir des passages, avec les sources citées (étape 5)
 - GET  /models : modèles installés dans Ollama, et modèle par défaut (étape 6)
+- GET  /analytics : indicateurs sur le corpus, pour l'onglet Analyse de l'interface (étape 7)
 - GET  /       : interface web (étape 6), dont les fichiers sont servis sous /web/
 """
 
@@ -22,6 +23,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from neurolex.analytics.indicators import compute_indicators
 from neurolex.rag import llm
 from neurolex.rag.pipeline import answer_question
 from neurolex.retrieval.store import StoreNotIndexedError, VectorStore
@@ -29,6 +31,9 @@ from neurolex.retrieval.store import StoreNotIndexedError, VectorStore
 
 # Dossier de l'interface web (neurolex/web/)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+# Indicateurs sur le corpus, calculés au premier appel de GET /analytics puis gardés en mémoire
+indicators_cache = None
 
 # Une seule instance de la base car on ne charge le modèle d'embedding qu'une fois
 store = VectorStore()
@@ -143,6 +148,10 @@ def index(request: IndexRequest | None = None):
         chunk.main()
 
     count = store.index()
+
+    # Les passages ont pu changer, donc les indicateurs seront recalculés au prochain appel de GET /analytics
+    global indicators_cache
+    indicators_cache = None
     return IndexResponse(indexed=count, duration_s=round(time.perf_counter() - start, 1))
 
 
@@ -203,3 +212,20 @@ def models():
 def home():
     """Page d'accueil : l'interface web. Elle n'apparaît pas dans la documentation de /docs, ce n'est pas une route de l'API."""
     return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/analytics")
+def analytics():
+    """
+    Indicateurs sur le corpus (composition, volume, taille des passages, mots-clés, projection des vecteurs).
+    Ils ne dépendent que des fichiers des étapes 2 et 3 et sont calculés une seule fois, au premier appel.
+    """
+    global indicators_cache
+
+    if indicators_cache is None:
+        try:
+            indicators_cache = compute_indicators()
+        except FileNotFoundError as error:
+            raise HTTPException(status_code=409, detail=str(error))
+
+    return indicators_cache

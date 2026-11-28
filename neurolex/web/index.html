@@ -3,6 +3,7 @@
     Interface web de NeuroLex (étape 6).
 
     Servie par l'API à l'adresse http://127.0.0.1:8000/, elle envoie les questions à la route POST /chat et affiche les réponses avec leurs sources.
+    L'onglet Analyse (étape 7) affiche des graphiques sur le corpus, à partir de la route GET /analytics.
 -->
 <html lang="fr">
 <head>
@@ -17,7 +18,14 @@
     <!-- Barre de titre de la fenêtre -->
     <div class="title-bar">NeuroLex RAG - Les énergies renouvelables en France</div>
 
-    <div class="window-body">
+    <!-- Onglets (mode conversationnel et mode analytique) -->
+    <div class="tabs">
+        <button type="button" class="tab active" data-view="conversation-view">Conversation</button>
+        <button type="button" class="tab" data-view="analysis-view">Analyse</button>
+    </div>
+
+    <!-- Mode conversationnel -->
+    <div id="conversation-view" class="window-body view">
 
         <!-- Panneau de gauche : réglages de la recherche -->
         <div class="sidebar">
@@ -53,7 +61,7 @@
 
         </div>
 
-        <!-- Partie principale : fil de discussion et champ de saisie -->
+        <!-- Partie principale (fil de discussion et champ de saisie) -->
         <div class="main">
 
             <div id="conversation" class="conversation">
@@ -72,11 +80,20 @@
 
     </div>
 
+    <!-- Mode analytique (les graphiques sont ajoutés par analysis.js à la première ouverture de l'onglet) -->
+    <div id="analysis-view" class="window-body view" hidden>
+        <div id="analysis" class="analysis">
+            <p class="hint">Chargement des indicateurs...</p>
+        </div>
+    </div>
+
     <!-- Barre d'état, en bas de la fenêtre -->
     <div id="status-bar" class="status-bar">Prêt</div>
 
 </div>
 
 <script src="/web/app.js"></script>
+<script src="/web/charts.js"></script>
+<script src="/web/analysis.js"></script>
 </body>
 </html>

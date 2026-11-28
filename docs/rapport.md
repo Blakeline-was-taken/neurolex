@@ -12,8 +12,9 @@ Ce rapport décrit, étape par étape, ce qui a été construit et pourquoi chaq
 4. [Étape 4 : base vectorielle et API REST](#étape-4--base-vectorielle-et-api-rest)
 5. [Étape 5 : recherche sémantique et RAG](#étape-5--recherche-sémantique-et-rag)
 6. [Étape 6 : interface web](#étape-6--interface-web)
-7. Fonctionnement du système complet (à venir)
-8. Évaluation et limites (à venir)
+7. [Étape 7 : module de dataviz](#étape-7--module-de-dataviz)
+8. Fonctionnement du système complet (à venir)
+9. Évaluation et limites (à venir)
 
 ## Étape 1 : Cadrage, corpus et stratégie d'ingestion
 
@@ -199,18 +200,23 @@ neurolex-rag/
 │   │   ├── llm.py           #     appel du LLM local (Ollama)
 │   │   ├── pipeline.py      #     recherche, prompt, réponse et sources
 │   │   └── evaluate.py      #     évaluation des réponses
-│   ├── api/                 #   étapes 4 à 6
+│   ├── analytics/           #   étape 7
+│   │   └── indicators.py    #     indicateurs sur le corpus
+│   ├── api/                 #   étapes 4 à 7
 │   │   └── app.py           #     API REST FastAPI
-│   └── web/                 #   étape 6 : interface web, servie par l'API
+│   └── web/                 #   étapes 6 et 7 : interface web, servie par l'API
 │       ├── index.html       #     structure de la page
 │       ├── style.css        #     apparence
-│       └── app.js           #     appels à l'API et affichage
+│       ├── app.js           #     conversation : appels à l'API et affichage
+│       ├── charts.js        #     fonctions de dessin des graphiques (SVG)
+│       └── analysis.js      #     onglet Analyse
 ├── docs/rapport.md          # rapport de projet (ce document)
 ├── data/raw/                # documents bruts (étape 1)
 ├── data/clean/              # textes nettoyés, un JSON par document (étape 2)
 ├── data/vectors/            # passages et vecteurs (étape 3)
 ├── data/chroma/             # base vectorielle (étape 4)
 ├── data/rag/                # réponses de l'évaluation du RAG (étape 5)
+├── data/analytics/          # indicateurs sur le corpus (étape 7)
 ├── sources.csv              # référence du corpus
 ├── corpus.lock.json         # empreintes
 ├── questions.csv            # questions de validation (lues par les scripts)
@@ -273,6 +279,8 @@ L'arbre HTML est ensuite converti en blocs Markdown. (titres `<h2>` marqués `##
 Les paragraphes et les tableaux sont lus dans l'ordre du document. Comme pour HTML, le style Word de chaque paragraphe est transformé en blocs Markdown. ("Heading" devient un titre `## `, "List Paragraph" devient un élément de liste `- `, etc.)
 
 Les lignes sans aucune lettre ni chiffre ("--", "***", utilisées comme séparateurs) sont retirées par `clean()`.
+
+Dans un tableau, une cellule fusionnée sur plusieurs colonnes est renvoyée par python-docx une fois par colonne. On ne la garde qu'une fois, sinon son texte serait répété. Ce défaut n'a été repéré qu'à l'étape 7.
 
 ### 2.5 Les TXT
 
@@ -877,6 +885,98 @@ Le bouton "Envoyer" est désactivé pendant qu'une réponse est en cours, pour n
 - **Pas de mémoire de la conversation.** L'historique est affiché, mais chaque question est traitée seule. Recharger la page efface la discussion.
 - **Pas d'affichage progressif.** La réponse s'affiche d'un bloc quand elle est complète. Ollama sait envoyer la réponse mot par mot, ce qui rendrait l'attente moins longue, mais il faudrait adapter la route `/chat` et l'interface.
 - **Le lien `#page=N`** fonctionne avec les lecteurs de PDF intégrés aux navigateurs, mais pas toujours si le site d'origine force le téléchargement du fichier.
+
+## Étape 7 : module de dataviz
+
+### 7.1 Objectif de l'étape
+
+Ajouter au mode conversationnel un mode analytique. On calcule des indicateurs sur le corpus et sur la base vectorielle, puis on les montre sous forme de graphiques interactifs dans un onglet "Analyse" de l'interface. Chaque graphique répond à une question posée au corpus.
+
+### 7.2 Choix des outils
+
+| Outil | Avantages | Inconvénients |
+|---|---|---|
+| Plotly | Graphiques interactifs tout faits | À charger depuis Internet (ce qui est contraire au principe "100 % local") ou à ajouter au projet (ce qui voudrait dire le retélécharger à chaque changement de corpus ou de méthode...) |
+| Matplotlib | Référence en Python | Ajoute une dépendance en plus. |
+| SVG dessiné par la page | Aucune dépendance, même style que l'interface, interactivité simple | Il faut que nous fassions nous-même le code |
+
+J'ai choisi de dessiner les graphiques moi-même en SVG, le format de dessin vectoriel des navigateurs. Nos graphiques sont simples (barres, camemberts, un histogramme, un nuage de points, un tableau), et quelques fonctions suffisent à les tracer (`web/charts.js`, environ 400 lignes avec les commentaires). En plus, ça nous laisse faire de l'intéractivité avec la page via des infobulles par exemple.
+
+Pour les calculs, numpy suffit. Les données tiennent dans quelques listes, pandas n'apporterait rien de plus.
+
+### 7.3 Calcul des indicateurs
+
+Les indicateurs sont calculés par `neurolex/analytics/indicators.py`, à partir des textes nettoyés de l'étape 2 (`data/clean/`) et des passages et vecteurs de l'étape 3 (`data/vectors/`). Le calcul prend moins de 2 secondes et on peut le lancer de deux manières :
+
+- En ligne de commande, `python -m neurolex.analytics.indicators` affiche un résumé et enregistre tout dans `data/analytics/indicators.json`.
+- Par l'API, la route `GET /analytics` renvoie les mêmes indicateurs. Ils sont calculés au premier appel puis gardés en mémoire, et recalculés si la base est reconstruite par `POST /index`.
+
+Côté interface, `web/analysis.js` demande les indicateurs à la première ouverture de l'onglet "Analyse" et construit les graphiques avec les fonctions de `web/charts.js`. L'onglet affiche les graphiques et quelques métriques brutes (médiane, part du plus long document, variance conservée...).
+
+### 7.4 Interprétation des graphiques
+
+On va ici chercher à répondre à plusieurs questions en regardant les graphiques listés dans notre nouvelle section Analyse.
+
+![Section Analyse](analyse.png)
+
+#### 1. Le corpus est-il varié ?
+![Composition par Format](composition_par_format.png)
+
+En nombre de documents, oui. 9 PDF, 9 HTML, 4 TXT et 3 DOCX. En nombre de mots, beaucoup moins. Les PDF font 65,5 % du texte, les DOCX 1 %.
+
+#### 2. Un document écrase-t-il les autres ?
+![Volume par Document](volume_par_document.png)
+
+Oui. Le projet de PPE 3 fait 90 825 mots, soit 36,9 % du corpus à lui seul, et les cinq plus longs documents en font les trois quarts. À l'autre bout, les tableaux de bord du SDES et les projets de décret font 500 à 700 mots. 
+
+C'est pour ça que la filière "politique" prends autant de place, comme constaté aux étapes 4 et 5. Plus un document a de passages, plus il a de chances d'en placer parmi les plus proches d'une question.
+
+#### 3. Toutes les filières sont-elles couvertes ?
+![Passages par Filière](passages_par_filiere.png)
+
+Oui, mais de façon inégale. La filière "politique" regroupe 47,9 % des passages, la géothermie 68 passages et les bioénergies 53 (1,9 %). La filière bioénergies ne compte qu'un seul document, la page du ministère sur le biogaz.
+
+#### 4. Le découpage est-il sain ?
+![Taille des Passages](taille_des_passages.png)
+
+Oui. La médiane est de 690 caractères pour une taille visée de 800, et 42 % des passages font entre 700 et 800 caractères. Ils sont un peu en dessous de la cible parce qu'on coupe toujours à la fin d'une phrase.
+
+Seuls 24 passages (0,9 %) font moins de 200 caractères, le plus souvent des fins de section. Les 124 passages au-delà de 800 caractères commencent par la reprise du passage précédent (le chevauchement), suivie d'une phrase longue.
+
+#### 5. Chaque document parle-t-il bien de sa filière ?
+![Mots Clés par thématique](mots_cles.png)
+
+Pour chaque document, on compte les occurrences de 12 mots-clés de la thématique (éolien, solaire, hydraulique, biogaz, géothermie, nucléaire...) pour 1 000 mots, et la case est d'autant plus foncée que la fréquence est élevée. Les variantes sont reconnues par des expressions régulières ("éolien" compte aussi "éoliennes"). On y lit trois choses.
+
+- **Les documents d'une filière ont bien leur colonne foncée.** Biogaz pour la page sur le biogaz (24,7 pour 1 000 mots), géothermie pour l'article sur la géothermie (18,9), "marémotrice" pour l'usine de la Rance (6,2).
+- **Les documents de la PPE parlent un peu de tout.** Leurs cases sont claires mais rarement vides, ils couvrent toutes les filières, sans en privilégier une.
+- **Il y a une exception.** Le projet d'arrêté sur les études d'impact "éolien terrestre et méthanisation" ne contient jamais le mot "éolien". Le texte désigne les installations par leur rubrique réglementaire, la n°2980, "production d'électricité à partir de l'énergie mécanique du vent", qui regroupe des "aérogénérateurs". Une recherche par mots-clés sur "éolien" ne trouverait pas ce document, alors que la recherche sémantique peut le rapprocher de l'éolien par le sens.
+
+#### 6. Le nettoyage a-t-il laissé du bruit ?
+![Mots les plus fréquents](mots_frequents.png)
+
+Non. Une fois retirés les mots vides ("de", "les", "pour"...), les plus fréquents sont production, énergie, France, chaleur, électricité, consommation, TWh... Ce sont tous des termes du sujet.
+
+#### 7. Les filières forment-elles des groupes dans l'espace des vecteurs ?
+
+Les 2 757 vecteurs de 384 dimensions sont projetés sur deux dimensions par une analyse en composantes principales (ACP), calculée avec numpy. L'ACP cherche les deux directions selon lesquelles les vecteurs varient le plus. Ces deux directions ne conservent que 9,8 % et 5,5 % de la variance, la carte est une vue très simplifiée.
+
+![Carte des passages](carte_passages.png)
+
+Trois zones se détachent.
+- **À droite, un bloc gris**, celui de la PPE. Sur les 1 153 points les plus à droite, 925 viennent du projet de PPE et 204 de l'avis de l'Autorité environnementale sur la PPE.
+- **En bas, un bloc rouge**, la chaleur. C'est un seul document, le panorama de la chaleur renouvelable du SER.
+- **En haut à gauche... le reste**. L'éolien, le solaire, l'hydraulique et l'électricité se mélangent.
+
+Les vecteurs distinguent autant le genre du document (texte de politique énergétique, panorama statistique, article encyclopédique, etc) que sa filière. Les groupes les plus nets correspondent à de gros documents au vocabulaire propre.
+
+### 7.5 Intéractions
+
+Comme j'ai codé moi-même les graphiques, j'ai pu implémenter des intéractions web plutôt pratiques.
+
+- **Survol.** Chaque barre, part, case et point affiche son détail. Nombre exact, part en pourcentage, nombre brut d'occurrences, extrait du passage...
+- **Clic sur un document.** Dans le graphique des volumes, le tableau des mots-clés ou la carte, un clic revient à la conversation avec ce document comme filtre de recherche.
+- **Légende de la carte.** Chaque filière a une case à cocher pour la masquer ou l'afficher, ce qui permet de voir où se placent les petites filières sous les grosses.
 
 ## Fonctionnement du système complet
 

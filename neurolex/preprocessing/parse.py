@@ -272,7 +272,12 @@ def read_docx(path):
             lines = []
             for row in element.rows:
                 cells = []
+                previous = None
                 for cell in row.cells:
+                    # Une cellule fusionnée sur plusieurs colonnes est renvoyée une fois par colonne (même objet _tc), on ne la garde qu'une fois
+                    if cell._tc is previous:
+                        continue
+                    previous = cell._tc
                     cells.append(cell.text.strip())
                 lines.append(" | ".join(cells))
             blocks.append("\n".join(lines))

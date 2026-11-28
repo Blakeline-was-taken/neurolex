@@ -89,6 +89,24 @@ uvicorn neurolex.api.app:app --reload
 
 Avec l'API lancée (`uvicorn neurolex.api.app:app --reload`) et Ollama en marche, ouvrir `http://127.0.0.1:8000` dans le navigateur. Chaque réponse affiche ses sources (fichier, page, extrait), et un panneau permet de régler le nombre de passages, de filtrer par filière ou par document, et de choisir le modèle.
 
+### Étape 7 : dataviz
+
+L'onglet "Analyse" de l'interface affiche des graphiques sur le corpus :
+- Composition par format et par filière,
+- Volume des documents
+- Taille des passages
+- Mots-clés par document
+- Carte des passages (projection des vecteurs par ACP)
+Un clic sur un document revient à la conversation avec ce document comme filtre.
+
+Les indicateurs peuvent aussi être calculés en ligne de commande :
+
+```bash
+python -m neurolex.analytics.indicators
+```
+
+Le résumé s'affiche et les indicateurs sont enregistrés dans `data/analytics/indicators.json`. L'API les renvoie à la route `GET /analytics`.
+
 ## Structure
 
 ```
@@ -100,14 +118,16 @@ neurolex-rag/
 │   ├── embedding/      #   étape 3 : découpage en passages, vectorisation, comparaison
 │   ├── retrieval/      #   étape 4 : base vectorielle Chroma, indexation, évaluation
 │   ├── rag/            #   étape 5 : LLM local, pipeline RAG, évaluation des réponses
-│   ├── api/            #   étapes 4 à 6 : API REST FastAPI
-│   └── web/            #   étape 6 : interface web (HTML, CSS, JavaScript)
+│   ├── analytics/      #   étape 7 : indicateurs sur le corpus
+│   ├── api/            #   étapes 4 à 7 : API REST FastAPI
+│   └── web/            #   étapes 6 et 7 : interface web (HTML, CSS, JavaScript)
 ├── docs/rapport.md     # rapport de projet
 ├── data/raw/           # documents bruts (non versionnés)
 ├── data/clean/         # un JSON par document nettoyé (non versionné)
 ├── data/vectors/       # passages, vecteurs et résultats de comparaison (non versionnés)
 ├── data/chroma/        # base vectorielle (non versionnée)
 ├── data/rag/           # réponses de l'évaluation du RAG (non versionnées)
+├── data/analytics/     # indicateurs sur le corpus (non versionnés)
 ├── sources.csv         # référence du corpus
 ├── corpus.lock.json    # empreintes
 ├── questions.csv       # questions de validation (lues par les scripts)
@@ -124,7 +144,7 @@ neurolex-rag/
 - [x] Étape 4 : base vectorielle et API REST
 - [x] Étape 5 : recherche sémantique et RAG
 - [x] Étape 6 : interface web
-- [ ] Étape 7 : dataviz
+- [x] Étape 7 : dataviz
 - [ ] Étape 8 : finalisation
 
 ## Licences des documents

@@ -197,3 +197,130 @@ button:active {
 button:disabled {
     color: #808080;
 }
+
+
+/* ---------------------------------------------------------------------------
+   Onglets (étape 7)
+   --------------------------------------------------------------------------- */
+
+.tabs {
+    display: flex;
+    gap: 2px;
+    padding: 6px 8px 0 8px;
+}
+
+.tab {
+    border-bottom: none;
+    padding: 3px 14px;
+}
+
+.tab.active {
+    font-weight: bold;
+    margin-top: -2px;
+    padding-bottom: 5px;
+}
+
+.view[hidden] {
+    display: none;
+}
+
+
+/* ---------------------------------------------------------------------------
+   Mode analytique (étape 7)
+   --------------------------------------------------------------------------- */
+
+.analysis {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    background: #ffffff;
+    border: 2px solid;
+    border-color: #808080 #ffffff #ffffff #808080;
+}
+
+.analysis fieldset {
+    margin-bottom: 14px;
+}
+
+.analysis legend {
+    font-weight: bold;
+}
+
+/* Ligne de métriques sous le titre d'un graphique */
+.chart-metrics {
+    margin: 2px 0 6px 0;
+    color: #404040;
+}
+
+.chart {
+    max-width: 100%;
+    height: auto;
+    font-family: inherit;
+    font-size: 11px;
+}
+
+.chart-title {
+    font-weight: bold;
+    text-align: center;
+}
+
+.charts-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 30px;
+}
+
+.pie {
+    width: 260px;
+}
+
+.legend {
+    font-size: 12px;
+}
+
+.scatter-legend label {
+    display: inline-block;
+    margin: 4px 10px 0 0;
+}
+
+.swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 4px;
+    border: 1px solid #000000;
+}
+
+.clickable {
+    cursor: pointer;
+}
+
+g.clickable:hover text {
+    text-decoration: underline;
+}
+
+/* Tableau des mots-clés */
+.heatmap {
+    border-collapse: collapse;
+    font-size: 11px;
+}
+
+.heatmap th,
+.heatmap td {
+    padding: 2px 5px;
+    border: 1px solid #c0c0c0;
+}
+
+.heatmap th {
+    background: #c0c0c0;
+    font-weight: normal;
+}
+
+.heatmap td.value {
+    min-width: 34px;
+    text-align: right;
+}
+
+.heatmap td.clickable:hover {
+    text-decoration: underline;
+}
